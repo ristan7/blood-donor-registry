@@ -109,6 +109,12 @@
       (save-donors! file donors)
       donors)))
 
+(defn add-donor! [file first-name last-name blood-type]
+  (when (valid-file? file)
+    (let [donors (add-donor (load-donors file) first-name last-name blood-type)]
+      (save-donors! file donors)
+      donors)))
+
 (def rewards [{:donations 10 :reward "Zahvalnica"}
               {:donations 25 :reward "Srebrna značka"}
               {:donations 50 :reward "Zlatna značka"}

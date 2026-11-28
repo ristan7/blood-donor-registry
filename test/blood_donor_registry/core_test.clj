@@ -112,7 +112,13 @@
 
     (fact "add-donor adds a new donor with no donations"
       (core/add-donor donors "Mila" "Savic" "0+")
-      => [marko jelena stefan ana mila])))
+      => [marko jelena stefan ana mila])
+
+    (fact "add-donor! saves the new donor to the file"
+      (let [file (temp-file)]
+        (core/save-donors! file donors)
+        (core/add-donor! file "Mila" "Savic" "0+")
+        (core/load-donors file) => [marko jelena stefan ana mila]))))
 
 (facts "about writing donors back to CSV"
   (fact "one donor becomes one CSV line"
