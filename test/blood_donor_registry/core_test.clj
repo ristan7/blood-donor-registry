@@ -110,6 +110,10 @@
     (fact "next-id gives the id for a new donor"
       (core/next-id donors) => 5)
 
+    (fact "next-id looks at the biggest id, not the count"
+      (core/next-id [marko stefan]) => 4
+      (core/next-id []) => 1)
+
     (fact "add-donor adds a new donor with no donations"
       (core/add-donor donors "Mila" "Savic" "0+")
       => [marko jelena stefan ana mila])
@@ -118,7 +122,13 @@
       (let [file (temp-file)]
         (core/save-donors! file donors)
         (core/add-donor! file "Mila" "Savic" "0+")
-        (core/load-donors file) => [marko jelena stefan ana mila]))))
+        (core/load-donors file) => [marko jelena stefan ana mila]))
+
+    (fact "add-donor! gives nil when the donor is not valid"
+      (let [file (temp-file)]
+        (core/save-donors! file donors)
+        (core/add-donor! file "Mila" "Savic" "X") => nil
+        (core/load-donors file) => donors))))
 
 (facts "about writing donors back to CSV"
   (fact "one donor becomes one CSV line"

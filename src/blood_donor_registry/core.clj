@@ -59,7 +59,7 @@
     donors))
 
 (defn next-id [donors]
-  (inc (count donors)))
+  (inc (reduce max 0 (map :id donors))))
 
 (defn add-donor [donors first-name last-name blood-type]
   (append donors {:id         (next-id donors)
@@ -111,9 +111,11 @@
 
 (defn add-donor! [file first-name last-name blood-type]
   (when (valid-file? file)
-    (let [donors (add-donor (load-donors file) first-name last-name blood-type)]
-      (save-donors! file donors)
-      donors)))
+    (let [donors (load-donors file)
+          new-donors (add-donor donors first-name last-name blood-type)]
+      (when (> (count new-donors) (count donors))
+        (save-donors! file new-donors)
+        new-donors))))
 
 (def rewards [{:donations 10 :reward "Zahvalnica"}
               {:donations 25 :reward "Srebrna značka"}
