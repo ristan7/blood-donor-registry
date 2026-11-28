@@ -58,6 +58,16 @@
     (conj (vec donors) donor)
     donors))
 
+(defn next-id [donors]
+  (inc (reduce max 0 (map :id donors))))
+
+(defn add-donor [donors first-name last-name blood-type]
+  (append donors {:id         (next-id donors)
+                  :first-name first-name
+                  :last-name  last-name
+                  :blood-type blood-type
+                  :donations  0}))
+
 (defn load-donors
   "Skips invalid rows and repeated ids."
   [file]
@@ -98,6 +108,14 @@
     (when-let [donors (record-donation (load-donors file) id)]
       (save-donors! file donors)
       donors)))
+
+(defn add-donor! [file first-name last-name blood-type]
+  (when (valid-file? file)
+    (let [donors (load-donors file)
+          new-donors (add-donor donors first-name last-name blood-type)]
+      (when (> (count new-donors) (count donors))
+        (save-donors! file new-donors)
+        new-donors))))
 
 (def rewards [{:donations 10 :reward "Zahvalnica"}
               {:donations 25 :reward "Srebrna značka"}
@@ -145,15 +163,31 @@
       (print-donation (find-donor donors id))
       (println "Ne postoji donor sa ID" id))))
 
+(defn print-new-donor [donor]
+  (println (str "Upisan novi donor: "
+                (:first-name donor) " " (:last-name donor)
+                ", ID " (:id donor))))
+
+(defn register! [file first-name last-name blood-type]
+  (if-not (valid-file? file)
+    (println "Fajl ima neispravne redove, donor nije upisan")
+    (if-let [donors (add-donor! file first-name last-name blood-type)]
+      (print-new-donor (last donors))
+      (println "Donor nije upisan, proverite ime i krvnu grupu"))))
+
 (defn parse-id [s]
   (when s
     (parse-long s)))
 
 (defn run [file args]
-  (if (= "donate" (first args))
-    (if-let [id (parse-id (second args))]
-      (donate! file id)
-      (println "Upotreba: lein run donate <id>"))
+  (case (first args)
+    "donate" (if-let [id (parse-id (second args))]
+               (donate! file id)
+               (println "Upotreba: lein run donate <id>"))
+    "add" (let [[_ first-name last-name blood-type] args]
+            (if blood-type
+              (register! file first-name last-name blood-type)
+              (println "Upotreba: lein run add <ime> <prezime> <krvna-grupa>")))
     (print-donors (load-donors file))))
 
 (defn -main [& args]

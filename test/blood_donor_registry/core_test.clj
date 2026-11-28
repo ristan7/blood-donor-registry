@@ -105,7 +105,30 @@
       (core/append donors (assoc mila :blood-type "X")) => donors)
 
     (fact "a donor with an existing id is not appended"
-      (core/append donors (assoc mila :id 1)) => donors)))
+      (core/append donors (assoc mila :id 1)) => donors)
+
+    (fact "next-id gives the id for a new donor"
+      (core/next-id donors) => 5)
+
+    (fact "next-id looks at the biggest id, not the count"
+      (core/next-id [marko stefan]) => 4
+      (core/next-id []) => 1)
+
+    (fact "add-donor adds a new donor with no donations"
+      (core/add-donor donors "Mila" "Savic" "0+")
+      => [marko jelena stefan ana mila])
+
+    (fact "add-donor! saves the new donor to the file"
+      (let [file (temp-file)]
+        (core/save-donors! file donors)
+        (core/add-donor! file "Mila" "Savic" "0+")
+        (core/load-donors file) => [marko jelena stefan ana mila]))
+
+    (fact "add-donor! gives nil when the donor is not valid"
+      (let [file (temp-file)]
+        (core/save-donors! file donors)
+        (core/add-donor! file "Mila" "Savic" "X") => nil
+        (core/load-donors file) => donors))))
 
 (facts "about writing donors back to CSV"
   (fact "one donor becomes one CSV line"
@@ -269,3 +292,30 @@
     (spit file "1,Marko,Petrovic,A+,12\n5,Mila,Savic,a+,7")
     (str/split-lines (with-out-str (core/donate! file 1)))
     => ["Fajl ima neispravne redove, donacija nije upisana"]))
+
+(fact "add command registers a new donor"
+  (core/run "donors.csv" ["add" "Mila" "Savic" "0+"]) => nil
+  (provided
+    (core/register! "donors.csv" "Mila" "Savic" "0+") => nil))
+
+(fact "register! says who was added"
+  (let [file (temp-file)]
+    (core/save-donors! file donors)
+    (str/split-lines (with-out-str (core/register! file "Mila" "Savic" "0+")))
+    => ["Upisan novi donor: Mila Savic, ID 5"]))
+
+(fact "register! says when the donor is not added"
+  (let [file (temp-file)]
+    (core/save-donors! file donors)
+    (str/split-lines (with-out-str (core/register! file "Mila" "Savic" "X")))
+    => ["Donor nije upisan, proverite ime i krvnu grupu"]))
+
+(fact "register! warns when the file has bad rows"
+  (let [file (temp-file)]
+    (spit file "1,Marko,Petrovic,A+,12\n5,Mila,Savic,a+,7")
+    (str/split-lines (with-out-str (core/register! file "Ivan" "Ivic" "B+")))
+    => ["Fajl ima neispravne redove, donor nije upisan"]))
+
+(fact "add without all data prints how to use it"
+  (str/split-lines (with-out-str (core/run "donors.csv" ["add" "Mila"])))
+  => ["Upotreba: lein run add <ime> <prezime> <krvna-grupa>"])
