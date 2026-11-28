@@ -309,3 +309,13 @@
     (core/save-donors! file donors)
     (str/split-lines (with-out-str (core/register! file "Mila" "Savic" "X")))
     => ["Donor nije upisan, proverite ime i krvnu grupu"]))
+
+(fact "register! warns when the file has bad rows"
+  (let [file (temp-file)]
+    (spit file "1,Marko,Petrovic,A+,12\n5,Mila,Savic,a+,7")
+    (str/split-lines (with-out-str (core/register! file "Ivan" "Ivic" "B+")))
+    => ["Fajl ima neispravne redove, donor nije upisan"]))
+
+(fact "add without all data prints how to use it"
+  (str/split-lines (with-out-str (core/run "donors.csv" ["add" "Mila"])))
+  => ["Upotreba: lein run add <ime> <prezime> <krvna-grupa>"])

@@ -169,9 +169,11 @@
                 ", ID " (:id donor))))
 
 (defn register! [file first-name last-name blood-type]
-  (if-let [donors (add-donor! file first-name last-name blood-type)]
-    (print-new-donor (last donors))
-    (println "Donor nije upisan, proverite ime i krvnu grupu")))
+  (if-not (valid-file? file)
+    (println "Fajl ima neispravne redove, donor nije upisan")
+    (if-let [donors (add-donor! file first-name last-name blood-type)]
+      (print-new-donor (last donors))
+      (println "Donor nije upisan, proverite ime i krvnu grupu"))))
 
 (defn parse-id [s]
   (when s
@@ -183,7 +185,9 @@
                (donate! file id)
                (println "Upotreba: lein run donate <id>"))
     "add" (let [[_ first-name last-name blood-type] args]
-            (register! file first-name last-name blood-type))
+            (if blood-type
+              (register! file first-name last-name blood-type)
+              (println "Upotreba: lein run add <ime> <prezime> <krvna-grupa>")))
     (print-donors (load-donors file))))
 
 (defn -main [& args]
