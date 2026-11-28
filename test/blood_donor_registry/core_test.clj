@@ -105,7 +105,14 @@
       (core/append donors (assoc mila :blood-type "X")) => donors)
 
     (fact "a donor with an existing id is not appended"
-      (core/append donors (assoc mila :id 1)) => donors)))
+      (core/append donors (assoc mila :id 1)) => donors)
+
+    (fact "next-id gives the id for a new donor"
+      (core/next-id donors) => 5)
+
+    (fact "add-donor adds a new donor with no donations"
+      (core/add-donor donors "Mila" "Savic" "0+")
+      => [marko jelena stefan ana mila])))
 
 (facts "about writing donors back to CSV"
   (fact "one donor becomes one CSV line"

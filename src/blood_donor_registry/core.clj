@@ -58,6 +58,16 @@
     (conj (vec donors) donor)
     donors))
 
+(defn next-id [donors]
+  (inc (count donors)))
+
+(defn add-donor [donors first-name last-name blood-type]
+  (append donors {:id         (next-id donors)
+                  :first-name first-name
+                  :last-name  last-name
+                  :blood-type blood-type
+                  :donations  0}))
+
 (defn load-donors
   "Skips invalid rows and repeated ids."
   [file]
