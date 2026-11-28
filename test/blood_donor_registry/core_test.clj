@@ -222,6 +222,16 @@
       (core/record-donation! file 1) => nil
       (slurp file) => "1,Marko,Petrovic,A+,12\n5,Mila,Savic,a+,7")))
 
+(facts "about donation dates"
+  (fact "next donation is 90 days after the last one"
+    (core/next-donation-date #inst "2026-01-01") => #inst "2026-04-01")
+
+  (fact "can-donate? is false when it is too soon"
+    (core/can-donate? #inst "2026-01-01" #inst "2026-03-01") => false)
+
+  (fact "can-donate? is true when enough time has passed"
+    (core/can-donate? #inst "2026-01-01" #inst "2026-04-01") => true))
+
 (facts "about rewards"
   (fact "no reward below the first threshold"
     (core/reward-for 9) => nil

@@ -1,5 +1,6 @@
 (ns blood-donor-registry.core
   (:require [clojure.string :as str])
+  (:import [java.util Date])
   (:gen-class))
 
 (def donors-file "resources/donors.csv")
@@ -116,6 +117,17 @@
       (when (> (count new-donors) (count donors))
         (save-donors! file new-donors)
         new-donors))))
+
+(def days-between-donations 90)
+
+(def day-millis (* 24 60 60 1000))
+
+(defn next-donation-date [last-donation]
+  (Date. (+ (.getTime last-donation)
+            (* days-between-donations day-millis))))
+
+(defn can-donate? [last-donation today]
+  (not (.before today (next-donation-date last-donation))))
 
 (def rewards [{:donations 10 :reward "Zahvalnica"}
               {:donations 25 :reward "Srebrna značka"}
