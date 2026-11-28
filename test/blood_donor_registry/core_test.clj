@@ -292,3 +292,20 @@
     (spit file "1,Marko,Petrovic,A+,12\n5,Mila,Savic,a+,7")
     (str/split-lines (with-out-str (core/donate! file 1)))
     => ["Fajl ima neispravne redove, donacija nije upisana"]))
+
+(fact "add command registers a new donor"
+  (core/run "donors.csv" ["add" "Mila" "Savic" "0+"]) => nil
+  (provided
+    (core/register! "donors.csv" "Mila" "Savic" "0+") => nil))
+
+(fact "register! says who was added"
+  (let [file (temp-file)]
+    (core/save-donors! file donors)
+    (str/split-lines (with-out-str (core/register! file "Mila" "Savic" "0+")))
+    => ["Upisan novi donor: Mila Savic, ID 5"]))
+
+(fact "register! says when the donor is not added"
+  (let [file (temp-file)]
+    (core/save-donors! file donors)
+    (str/split-lines (with-out-str (core/register! file "Mila" "Savic" "X")))
+    => ["Donor nije upisan, proverite ime i krvnu grupu"]))

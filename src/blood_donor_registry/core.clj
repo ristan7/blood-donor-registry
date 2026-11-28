@@ -163,15 +163,27 @@
       (print-donation (find-donor donors id))
       (println "Ne postoji donor sa ID" id))))
 
+(defn print-new-donor [donor]
+  (println (str "Upisan novi donor: "
+                (:first-name donor) " " (:last-name donor)
+                ", ID " (:id donor))))
+
+(defn register! [file first-name last-name blood-type]
+  (if-let [donors (add-donor! file first-name last-name blood-type)]
+    (print-new-donor (last donors))
+    (println "Donor nije upisan, proverite ime i krvnu grupu")))
+
 (defn parse-id [s]
   (when s
     (parse-long s)))
 
 (defn run [file args]
-  (if (= "donate" (first args))
-    (if-let [id (parse-id (second args))]
-      (donate! file id)
-      (println "Upotreba: lein run donate <id>"))
+  (case (first args)
+    "donate" (if-let [id (parse-id (second args))]
+               (donate! file id)
+               (println "Upotreba: lein run donate <id>"))
+    "add" (let [[_ first-name last-name blood-type] args]
+            (register! file first-name last-name blood-type))
     (print-donors (load-donors file))))
 
 (defn -main [& args]
