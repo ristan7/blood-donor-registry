@@ -1,6 +1,7 @@
 (ns blood-donor-registry.core
   (:require [clojure.string :as str])
-  (:import [java.util Date])
+  (:import [java.text SimpleDateFormat]
+           [java.util Date TimeZone])
   (:gen-class))
 
 (def donors-file "resources/donors.csv")
@@ -117,6 +118,16 @@
       (when (> (count new-donors) (count donors))
         (save-donors! file new-donors)
         new-donors))))
+
+(def date-format
+  (doto (SimpleDateFormat. "yyyy-MM-dd")
+    (.setTimeZone (TimeZone/getTimeZone "UTC"))))
+
+(defn parse-date [s]
+  (.parse date-format s))
+
+(defn format-date [date]
+  (.format date-format date))
 
 (def days-between-donations 90)
 

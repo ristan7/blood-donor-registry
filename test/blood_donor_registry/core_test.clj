@@ -223,6 +223,12 @@
       (slurp file) => "1,Marko,Petrovic,A+,12\n5,Mila,Savic,a+,7")))
 
 (facts "about donation dates"
+  (fact "parse-date turns text into a date"
+    (core/parse-date "2026-01-01") => #inst "2026-01-01")
+
+  (fact "format-date turns a date into text"
+    (core/format-date #inst "2026-01-01") => "2026-01-01")
+
   (fact "next donation is 90 days after the last one"
     (core/next-donation-date #inst "2026-01-01") => #inst "2026-04-01")
 
