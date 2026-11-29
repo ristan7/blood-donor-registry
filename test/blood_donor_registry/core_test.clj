@@ -49,6 +49,10 @@
   (fact "row->donor builds a donor map"
     (core/row->donor ["1" "Marko" "Petrovic" "A+" "12"]) => marko)
 
+  (fact "row->donor reads the last donation date"
+    (core/row->donor ["1" "Marko" "Petrovic" "A+" "12" "2026-01-01"])
+    => (assoc marko :last-donation #inst "2026-01-01"))
+
   (fact "load-donors reads and converts every line of the file"
     (core/load-donors "donors.csv") => [marko jelena]
     (provided
@@ -90,7 +94,11 @@
     (valid? (assoc marko :id nil)) => false)
 
   (fact "a first-time donor with zero donations is valid"
-    (valid? (assoc marko :donations 0)) => true))
+    (valid? (assoc marko :donations 0)) => true)
+
+  (fact "last donation has to be a date"
+    (valid? (assoc marko :last-donation #inst "2026-01-01")) => true
+    (valid? (assoc marko :last-donation "2026-01-01")) => false))
 
 (facts "about appending donors"
   (let [mila {:id         5
@@ -131,8 +139,12 @@
         (core/load-donors file) => donors))))
 
 (facts "about writing donors back to CSV"
-  (fact "one donor becomes one CSV line"
-    (core/donor->csv-row marko) => "1,Marko,Petrovic,A+,12")
+  (fact "one donor becomes one CSV line, empty date at the end"
+    (core/donor->csv-row marko) => "1,Marko,Petrovic,A+,12,")
+
+  (fact "the last donation date is written as text"
+    (core/donor->csv-row (assoc marko :last-donation #inst "2026-01-01"))
+    => "1,Marko,Petrovic,A+,12,2026-01-01")
 
   (fact "donors->csv is the inverse of parsing"
     (->> donors
@@ -143,12 +155,19 @@
   (fact "save-donors! writes donors as CSV to the file"
     (core/save-donors! "out.csv" [marko jelena]) => nil
     (provided
-      (spit "out.csv" "1,Marko,Petrovic,A+,12\n2,Jelena,Nikolic,0-,3") => nil))
+      (spit "out.csv" "1,Marko,Petrovic,A+,12,\n2,Jelena,Nikolic,0-,3,")
+      => nil))
 
   (fact "saved donors load back unchanged"
     (let [file (temp-file)]
       (core/save-donors! file donors)
-      (core/load-donors file) => donors)))
+      (core/load-donors file) => donors))
+
+  (fact "a saved date loads back"
+    (let [file (temp-file)
+          marko (assoc marko :last-donation #inst "2026-01-01")]
+      (core/save-donors! file [marko jelena])
+      (core/load-donors file) => [marko jelena])))
 
 (facts "about querying donors"
   (fact "find-donor returns the donor with the given id"

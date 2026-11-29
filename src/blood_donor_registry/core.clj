@@ -6,13 +6,25 @@
 
 (def donors-file "resources/donors.csv")
 
-(def donor-keys [:id :first-name :last-name :blood-type :donations])
+(def date-format
+  (doto (SimpleDateFormat. "yyyy-MM-dd")
+    (.setTimeZone (TimeZone/getTimeZone "UTC"))))
 
-(def conversions {:id         parse-long
-                  :first-name identity
-                  :last-name  identity
-                  :blood-type identity
-                  :donations  parse-long})
+(defn parse-date [s]
+  (.parse date-format s))
+
+(defn format-date [date]
+  (.format date-format date))
+
+(def donor-keys
+  [:id :first-name :last-name :blood-type :donations :last-donation])
+
+(def conversions {:id            parse-long
+                  :first-name    identity
+                  :last-name     identity
+                  :blood-type    identity
+                  :donations     parse-long
+                  :last-donation parse-date})
 
 (defn convert [k v]
   ((get conversions k) v))
@@ -30,18 +42,23 @@
 (defn non-blank-string? [s]
   (and (string? s) (not (str/blank? s))))
 
-(def donor-validations {:id         pos-int?
-                        :first-name non-blank-string?
-                        :last-name  non-blank-string?
-                        :blood-type blood-types
-                        :donations  nat-int?})
+(defn optional-date? [x]
+  (or (nil? x) (instance? Date x)))
+
+(def donor-validations {:id            pos-int?
+                        :first-name    non-blank-string?
+                        :last-name     non-blank-string?
+                        :blood-type    blood-types
+                        :donations     nat-int?
+                        :last-donation optional-date?})
 
 (defn valid-donor? [validations donor]
   (every? (fn [[k valid?]] (valid? (get donor k)))
           validations))
 
 (defn donor->csv-row [donor]
-  (str/join "," (map donor donor-keys)))
+  (let [row (map donor donor-keys)]
+    (str/join "," (map #(if (instance? Date %) (format-date %) %) row))))
 
 (defn donors->csv [donors]
   (str/join "\n" (map donor->csv-row donors)))
@@ -118,16 +135,6 @@
       (when (> (count new-donors) (count donors))
         (save-donors! file new-donors)
         new-donors))))
-
-(def date-format
-  (doto (SimpleDateFormat. "yyyy-MM-dd")
-    (.setTimeZone (TimeZone/getTimeZone "UTC"))))
-
-(defn parse-date [s]
-  (.parse date-format s))
-
-(defn format-date [date]
-  (.format date-format date))
 
 (def days-between-donations 90)
 
