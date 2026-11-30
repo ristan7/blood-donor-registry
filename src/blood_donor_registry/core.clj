@@ -11,10 +11,16 @@
     (.setTimeZone (TimeZone/getTimeZone "UTC"))))
 
 (defn parse-date [s]
-  (.parse date-format s))
+  (when (re-find #"^\d{4}-\d{2}-\d{2}$" s)
+    (.parse date-format s)))
 
 (defn format-date [date]
   (.format date-format date))
+
+(defn convert-date
+  "Keeps bad text so the row fails validation."
+  [s]
+  (or (parse-date s) s))
 
 (def donor-keys
   [:id :first-name :last-name :blood-type :donations :last-donation])
@@ -24,7 +30,7 @@
                   :last-name     identity
                   :blood-type    identity
                   :donations     parse-long
-                  :last-donation parse-date})
+                  :last-donation convert-date})
 
 (defn convert [k v]
   ((get conversions k) v))

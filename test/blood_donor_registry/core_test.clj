@@ -73,7 +73,14 @@
     (provided
       (slurp "donors.csv") => (str "1,Marko,Petrovic,A+,12\n"
                                    "2,Jelena,Nikolic,0-,3\n"
-                                   "1,Mila,Savic,0+,4"))))
+                                   "1,Mila,Savic,0+,4")))
+
+  (fact "load-donors skips a row with a bad date"
+    (core/load-donors "donors.csv") => [jelena]
+    (provided
+      (slurp "donors.csv") => (str "1,Marko,Petrovic,A+,12,abc
+"
+                                   "2,Jelena,Nikolic,0-,3"))))
 
 (facts "about donor validation"
   (fact "a complete donor is valid"
@@ -242,11 +249,23 @@
 5,Mila,Savic,a+,7")
         (core/record-donation! file 1 today) => nil
         (slurp file) => "1,Marko,Petrovic,A+,12
-5,Mila,Savic,a+,7"))))
+5,Mila,Savic,a+,7"))
+
+    (fact "row with a bad date is not deleted when recording a donation"
+      (let [file (temp-file)]
+        (spit file "1,Marko,Petrovic,A+,12,abc
+2,Jelena,Nikolic,0-,3")
+        (core/record-donation! file 2 today) => nil
+        (slurp file) => "1,Marko,Petrovic,A+,12,abc
+2,Jelena,Nikolic,0-,3"))))
 
 (facts "about donation dates"
   (fact "parse-date turns text into a date"
     (core/parse-date "2026-01-01") => #inst "2026-01-01")
+
+  (fact "parse-date gives nil for bad text"
+    (core/parse-date "abc") => nil
+    (core/parse-date "1.1.2026.") => nil)
 
   (fact "format-date turns a date into text"
     (core/format-date #inst "2026-01-01") => "2026-01-01")
