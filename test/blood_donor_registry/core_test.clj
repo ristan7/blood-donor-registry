@@ -195,51 +195,54 @@
     (core/total-donations donors) => 93))
 
 (facts "about recording donations"
-  (fact "add-donation adds one donation"
-    (core/add-donation jelena) => (assoc jelena :donations 4))
+  (let [today #inst "2026-11-29"
+        donated (assoc jelena :donations 4 :last-donation today)]
+    (fact "add-donation adds one donation and the date"
+      (core/add-donation jelena today) => donated)
 
-  (fact "donor gets one more donation"
-    (core/record-donation donors 2)
-    => [marko (assoc jelena :donations 4) stefan ana])
+    (fact "donor gets one more donation"
+      (core/record-donation donors 2 today)
+      => [marko donated stefan ana])
 
-  (fact "donors stay a vector"
-    (core/record-donation donors 2) => vector?)
+    (fact "donors stay a vector"
+      (core/record-donation donors 2 today) => vector?)
 
-  (fact "unknown id gives nil"
-    (core/record-donation donors 99) => nil)
+    (fact "unknown id gives nil"
+      (core/record-donation donors 99 today) => nil)
 
-  (fact "recorded donation is saved to the file"
-    (let [file (temp-file)]
-      (core/save-donors! file donors)
-      (core/record-donation! file 2)
-      (core/find-donor (core/load-donors file) 2)
-      => (assoc jelena :donations 4)))
+    (fact "recorded donation is saved to the file"
+      (let [file (temp-file)]
+        (core/save-donors! file donors)
+        (core/record-donation! file 2 today)
+        (core/find-donor (core/load-donors file) 2) => donated))
 
-  (fact "unknown id leaves the file as it was"
-    (let [file (temp-file)]
-      (core/save-donors! file donors)
-      (core/record-donation! file 99)
-      (core/load-donors file) => donors))
+    (fact "unknown id leaves the file as it was"
+      (let [file (temp-file)]
+        (core/save-donors! file donors)
+        (core/record-donation! file 99 today)
+        (core/load-donors file) => donors))
 
-  (fact "record-donation! returns the donors it saved"
-    (let [file (temp-file)]
-      (core/save-donors! file donors)
-      (core/record-donation! file 2)
-      => [marko (assoc jelena :donations 4) stefan ana]
-      (core/record-donation! file 99) => nil))
+    (fact "record-donation! returns the donors it saved"
+      (let [file (temp-file)]
+        (core/save-donors! file donors)
+        (core/record-donation! file 2 today) => [marko donated stefan ana]
+        (core/record-donation! file 99 today) => nil))
 
-  (fact "valid-file? is false when a row is bad"
-    (let [file (temp-file)]
-      (core/save-donors! file donors)
-      (core/valid-file? file) => true
-      (spit file "1,Marko,Petrovic,A+,12\n5,Mila,Savic,a+,7")
-      (core/valid-file? file) => false))
+    (fact "valid-file? is false when a row is bad"
+      (let [file (temp-file)]
+        (core/save-donors! file donors)
+        (core/valid-file? file) => true
+        (spit file "1,Marko,Petrovic,A+,12
+5,Mila,Savic,a+,7")
+        (core/valid-file? file) => false))
 
-  (fact "bad row is not deleted when recording a donation"
-    (let [file (temp-file)]
-      (spit file "1,Marko,Petrovic,A+,12\n5,Mila,Savic,a+,7")
-      (core/record-donation! file 1) => nil
-      (slurp file) => "1,Marko,Petrovic,A+,12\n5,Mila,Savic,a+,7")))
+    (fact "bad row is not deleted when recording a donation"
+      (let [file (temp-file)]
+        (spit file "1,Marko,Petrovic,A+,12
+5,Mila,Savic,a+,7")
+        (core/record-donation! file 1 today) => nil
+        (slurp file) => "1,Marko,Petrovic,A+,12
+5,Mila,Savic,a+,7"))))
 
 (facts "about donation dates"
   (fact "parse-date turns text into a date"
@@ -315,6 +318,14 @@
     (core/save-donors! file donors)
     (str/split-lines (with-out-str (core/donate! file 2)))
     => ["Upisana donacija za Jelena Nikolic - ukupno 4"]))
+
+(fact "donate! writes today as the last donation"
+  (let [file (temp-file)]
+    (core/save-donors! file donors)
+    (with-out-str (core/donate! file 2))
+    (let [jelena (core/find-donor (core/load-donors file) 2)]
+      (core/format-date (:last-donation jelena))
+      => (core/format-date (java.util.Date.)))))
 
 (fact "donate! says when there is no donor"
   (let [file (temp-file)]

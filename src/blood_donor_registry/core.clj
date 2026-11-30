@@ -107,14 +107,16 @@
 (defn total-donations [donors]
   (reduce + (map :donations donors)))
 
-(defn add-donation [donor]
-  (update-in donor [:donations] inc))
+(defn add-donation [donor date]
+  (-> donor
+      (update-in [:donations] inc)
+      (assoc :last-donation date)))
 
-(defn record-donation [donors id]
+(defn record-donation [donors id date]
   (when (find-donor donors id)
     (mapv (fn [donor]
             (if (= (:id donor) id)
-              (add-donation donor)
+              (add-donation donor date)
               donor))
           donors)))
 
@@ -122,9 +124,9 @@
   (= (count (parse (slurp file)))
      (count (load-donors file))))
 
-(defn record-donation! [file id]
+(defn record-donation! [file id date]
   (when (valid-file? file)
-    (when-let [donors (record-donation (load-donors file) id)]
+    (when-let [donors (record-donation (load-donors file) id date)]
       (save-donors! file donors)
       donors)))
 
@@ -189,7 +191,7 @@
 (defn donate! [file id]
   (if-not (valid-file? file)
     (println "Fajl ima neispravne redove, donacija nije upisana")
-    (if-let [donors (record-donation! file id)]
+    (if-let [donors (record-donation! file id (Date.))]
       (print-donation (find-donor donors id))
       (println "Ne postoji donor sa ID" id))))
 
