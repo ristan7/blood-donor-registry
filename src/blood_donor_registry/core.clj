@@ -177,16 +177,20 @@
   [reward-name donors]
   (filter #(= reward-name (-> % :donations reward-for :reward)) donors))
 
+(defn next-donation-text [donor]
+  (when-let [last-donation (:last-donation donor)]
+    (str "(sledeća donacija od "
+         (format-date (next-donation-date last-donation))
+         ")")))
+
 (defn donor->line [donor]
-  (let [line (str/join " " [(:id donor)
-                            (:first-name donor)
-                            (:last-name donor)
-                            (:blood-type donor)
-                            (:donations donor)])
-        reward (reward-for (:donations donor))]
-    (if reward
-      (str line " " (:reward reward))
-      line)))
+  (str/join " " (remove nil? [(:id donor)
+                              (:first-name donor)
+                              (:last-name donor)
+                              (:blood-type donor)
+                              (:donations donor)
+                              (:reward (reward-for (:donations donor)))
+                              (next-donation-text donor)])))
 
 (defn print-donors [donors]
   (doseq [donor donors]

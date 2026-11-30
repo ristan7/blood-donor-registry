@@ -315,6 +315,12 @@
   (core/donor->line marko) => "1 Marko Petrovic A+ 12 Zahvalnica"
   (core/donor->line jelena) => "2 Jelena Nikolic 0- 3")
 
+(fact "donor->line shows when the donor can give blood again"
+  (core/donor->line (assoc jelena :last-donation #inst "2026-01-01"))
+  => "2 Jelena Nikolic 0- 3 (sledeća donacija od 2026-04-01)"
+  (core/donor->line (assoc marko :last-donation #inst "2026-01-01"))
+  => "1 Marko Petrovic A+ 12 Zahvalnica (sledeća donacija od 2026-04-01)")
+
 (fact "run prints all donors"
   (let [file (temp-file)]
     (core/save-donors! file donors)
