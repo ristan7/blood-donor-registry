@@ -49,6 +49,10 @@
   (fact "row->donor builds a donor map"
     (core/row->donor ["1" "Marko" "Petrovic" "A+" "12"]) => marko)
 
+  (fact "row->donor reads the last donation date"
+    (core/row->donor ["1" "Marko" "Petrovic" "A+" "12" "2026-01-01"])
+    => (assoc marko :last-donation #inst "2026-01-01"))
+
   (fact "load-donors reads and converts every line of the file"
     (core/load-donors "donors.csv") => [marko jelena]
     (provided
@@ -69,7 +73,14 @@
     (provided
       (slurp "donors.csv") => (str "1,Marko,Petrovic,A+,12\n"
                                    "2,Jelena,Nikolic,0-,3\n"
-                                   "1,Mila,Savic,0+,4"))))
+                                   "1,Mila,Savic,0+,4")))
+
+  (fact "load-donors skips a row with a bad date"
+    (core/load-donors "donors.csv") => [jelena]
+    (provided
+      (slurp "donors.csv") => (str "1,Marko,Petrovic,A+,12,abc
+"
+                                   "2,Jelena,Nikolic,0-,3"))))
 
 (facts "about donor validation"
   (fact "a complete donor is valid"
@@ -90,7 +101,11 @@
     (valid? (assoc marko :id nil)) => false)
 
   (fact "a first-time donor with zero donations is valid"
-    (valid? (assoc marko :donations 0)) => true))
+    (valid? (assoc marko :donations 0)) => true)
+
+  (fact "last donation has to be a date"
+    (valid? (assoc marko :last-donation #inst "2026-01-01")) => true
+    (valid? (assoc marko :last-donation "2026-01-01")) => false))
 
 (facts "about appending donors"
   (let [mila {:id         5
@@ -131,8 +146,12 @@
         (core/load-donors file) => donors))))
 
 (facts "about writing donors back to CSV"
-  (fact "one donor becomes one CSV line"
-    (core/donor->csv-row marko) => "1,Marko,Petrovic,A+,12")
+  (fact "one donor becomes one CSV line, empty date at the end"
+    (core/donor->csv-row marko) => "1,Marko,Petrovic,A+,12,")
+
+  (fact "the last donation date is written as text"
+    (core/donor->csv-row (assoc marko :last-donation #inst "2026-01-01"))
+    => "1,Marko,Petrovic,A+,12,2026-01-01")
 
   (fact "donors->csv is the inverse of parsing"
     (->> donors
@@ -143,12 +162,19 @@
   (fact "save-donors! writes donors as CSV to the file"
     (core/save-donors! "out.csv" [marko jelena]) => nil
     (provided
-      (spit "out.csv" "1,Marko,Petrovic,A+,12\n2,Jelena,Nikolic,0-,3") => nil))
+      (spit "out.csv" "1,Marko,Petrovic,A+,12,\n2,Jelena,Nikolic,0-,3,")
+      => nil))
 
   (fact "saved donors load back unchanged"
     (let [file (temp-file)]
       (core/save-donors! file donors)
-      (core/load-donors file) => donors)))
+      (core/load-donors file) => donors))
+
+  (fact "a saved date loads back"
+    (let [file (temp-file)
+          marko (assoc marko :last-donation #inst "2026-01-01")]
+      (core/save-donors! file [marko jelena])
+      (core/load-donors file) => [marko jelena])))
 
 (facts "about querying donors"
   (fact "find-donor returns the donor with the given id"
@@ -176,51 +202,90 @@
     (core/total-donations donors) => 93))
 
 (facts "about recording donations"
-  (fact "add-donation adds one donation"
-    (core/add-donation jelena) => (assoc jelena :donations 4))
+  (let [today #inst "2026-11-29"
+        donated (assoc jelena :donations 4 :last-donation today)]
+    (fact "add-donation adds one donation and the date"
+      (core/add-donation jelena today) => donated)
 
-  (fact "donor gets one more donation"
-    (core/record-donation donors 2)
-    => [marko (assoc jelena :donations 4) stefan ana])
+    (fact "donor gets one more donation"
+      (core/record-donation donors 2 today)
+      => [marko donated stefan ana])
 
-  (fact "donors stay a vector"
-    (core/record-donation donors 2) => vector?)
+    (fact "donors stay a vector"
+      (core/record-donation donors 2 today) => vector?)
 
-  (fact "unknown id gives nil"
-    (core/record-donation donors 99) => nil)
+    (fact "unknown id gives nil"
+      (core/record-donation donors 99 today) => nil)
 
-  (fact "recorded donation is saved to the file"
-    (let [file (temp-file)]
-      (core/save-donors! file donors)
-      (core/record-donation! file 2)
-      (core/find-donor (core/load-donors file) 2)
-      => (assoc jelena :donations 4)))
+    (fact "recorded donation is saved to the file"
+      (let [file (temp-file)]
+        (core/save-donors! file donors)
+        (core/record-donation! file 2 today)
+        (core/find-donor (core/load-donors file) 2) => donated))
 
-  (fact "unknown id leaves the file as it was"
-    (let [file (temp-file)]
-      (core/save-donors! file donors)
-      (core/record-donation! file 99)
-      (core/load-donors file) => donors))
+    (fact "unknown id leaves the file as it was"
+      (let [file (temp-file)]
+        (core/save-donors! file donors)
+        (core/record-donation! file 99 today)
+        (core/load-donors file) => donors))
 
-  (fact "record-donation! returns the donors it saved"
-    (let [file (temp-file)]
-      (core/save-donors! file donors)
-      (core/record-donation! file 2)
-      => [marko (assoc jelena :donations 4) stefan ana]
-      (core/record-donation! file 99) => nil))
+    (fact "record-donation! returns the donors it saved"
+      (let [file (temp-file)]
+        (core/save-donors! file donors)
+        (core/record-donation! file 2 today) => [marko donated stefan ana]
+        (core/record-donation! file 99 today) => nil))
 
-  (fact "valid-file? is false when a row is bad"
-    (let [file (temp-file)]
-      (core/save-donors! file donors)
-      (core/valid-file? file) => true
-      (spit file "1,Marko,Petrovic,A+,12\n5,Mila,Savic,a+,7")
-      (core/valid-file? file) => false))
+    (fact "valid-file? is false when a row is bad"
+      (let [file (temp-file)]
+        (core/save-donors! file donors)
+        (core/valid-file? file) => true
+        (spit file "1,Marko,Petrovic,A+,12
+5,Mila,Savic,a+,7")
+        (core/valid-file? file) => false))
 
-  (fact "bad row is not deleted when recording a donation"
-    (let [file (temp-file)]
-      (spit file "1,Marko,Petrovic,A+,12\n5,Mila,Savic,a+,7")
-      (core/record-donation! file 1) => nil
-      (slurp file) => "1,Marko,Petrovic,A+,12\n5,Mila,Savic,a+,7")))
+    (fact "bad row is not deleted when recording a donation"
+      (let [file (temp-file)]
+        (spit file "1,Marko,Petrovic,A+,12
+5,Mila,Savic,a+,7")
+        (core/record-donation! file 1 today) => nil
+        (slurp file) => "1,Marko,Petrovic,A+,12
+5,Mila,Savic,a+,7"))
+
+    (fact "row with a bad date is not deleted when recording a donation"
+      (let [file (temp-file)]
+        (spit file "1,Marko,Petrovic,A+,12,abc
+2,Jelena,Nikolic,0-,3")
+        (core/record-donation! file 2 today) => nil
+        (slurp file) => "1,Marko,Petrovic,A+,12,abc
+2,Jelena,Nikolic,0-,3"))))
+
+(facts "about donation dates"
+  (fact "parse-date turns text into a date"
+    (core/parse-date "2026-01-01") => #inst "2026-01-01")
+
+  (fact "parse-date gives nil for bad text"
+    (core/parse-date "abc") => nil
+    (core/parse-date "1.1.2026.") => nil)
+
+  (fact "format-date turns a date into text"
+    (core/format-date #inst "2026-01-01") => "2026-01-01")
+
+  (fact "next donation is 90 days after the last one"
+    (core/next-donation-date #inst "2026-01-01") => #inst "2026-04-01")
+
+  (fact "can-donate? is false when it is too soon"
+    (core/can-donate? #inst "2026-01-01" #inst "2026-03-01") => false)
+
+  (fact "can-donate? is true when enough time has passed"
+    (core/can-donate? #inst "2026-01-01" #inst "2026-04-01") => true)
+
+  (fact "a donor without a date can donate"
+    (core/donor-can-donate? jelena #inst "2026-03-01") => true)
+
+  (fact "donor-can-donate? looks at the last donation"
+    (let [jelena (assoc jelena :last-donation #inst "2026-01-01")]
+      (core/donor-can-donate? jelena #inst "2026-03-01") => false
+      (core/donor-can-donate? jelena #inst "2026-04-01") => true)))
 
 (facts "about rewards"
   (fact "no reward below the first threshold"
@@ -249,6 +314,12 @@
 (fact "donor->line shows the donor and the reward"
   (core/donor->line marko) => "1 Marko Petrovic A+ 12 Zahvalnica"
   (core/donor->line jelena) => "2 Jelena Nikolic 0- 3")
+
+(fact "donor->line shows when the donor can give blood again"
+  (core/donor->line (assoc jelena :last-donation #inst "2026-01-01"))
+  => "2 Jelena Nikolic 0- 3 (sledeća donacija od 2026-04-01)"
+  (core/donor->line (assoc marko :last-donation #inst "2026-01-01"))
+  => "1 Marko Petrovic A+ 12 Zahvalnica (sledeća donacija od 2026-04-01)")
 
 (fact "run prints all donors"
   (let [file (temp-file)]
@@ -280,6 +351,24 @@
     (core/save-donors! file donors)
     (str/split-lines (with-out-str (core/donate! file 2)))
     => ["Upisana donacija za Jelena Nikolic - ukupno 4"]))
+
+(fact "donate! writes today as the last donation"
+  (let [file (temp-file)]
+    (core/save-donors! file donors)
+    (with-out-str (core/donate! file 2))
+    (let [jelena (core/find-donor (core/load-donors file) 2)]
+      (core/format-date (:last-donation jelena))
+      => (core/format-date (java.util.Date.)))))
+
+(fact "donate! does not record a donation that is too early"
+  (let [file (temp-file)
+        today (java.util.Date.)]
+    (core/save-donors! file [(assoc jelena :last-donation today)])
+    (str/split-lines (with-out-str (core/donate! file 2)))
+    => [(str "Donacija nije upisana, Jelena Nikolic može ponovo "
+             "da daje krv od "
+             (core/format-date (core/next-donation-date today)))]
+    (:donations (first (core/load-donors file))) => 3))
 
 (fact "donate! says when there is no donor"
   (let [file (temp-file)]
