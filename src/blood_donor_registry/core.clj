@@ -1,26 +1,15 @@
 (ns blood-donor-registry.core
-  (:require [clojure.string :as str])
-  (:import [java.text SimpleDateFormat]
-           [java.util Date TimeZone])
+  (:require [blood-donor-registry.dates :as dates]
+            [clojure.string :as str])
+  (:import [java.util Date])
   (:gen-class))
 
 (def donors-file "resources/donors.csv")
 
-(def date-format
-  (doto (SimpleDateFormat. "yyyy-MM-dd")
-    (.setTimeZone (TimeZone/getTimeZone "UTC"))))
-
-(defn parse-date [s]
-  (when (re-find #"^\d{4}-\d{2}-\d{2}$" s)
-    (.parse date-format s)))
-
-(defn format-date [date]
-  (.format date-format date))
-
 (defn convert-date
   "Keeps bad text so the row fails validation."
   [s]
-  (or (parse-date s) s))
+  (or (dates/parse-date s) s))
 
 (def donor-keys
   [:id :first-name :last-name :blood-type :donations :last-donation])
@@ -64,7 +53,7 @@
 
 (defn donor->csv-row [donor]
   (let [row (map donor donor-keys)]
-    (str/join "," (map #(if (instance? Date %) (format-date %) %) row))))
+    (str/join "," (map #(if (instance? Date %) (dates/format-date %) %) row))))
 
 (defn donors->csv [donors]
   (str/join "\n" (map donor->csv-row donors)))
@@ -144,21 +133,10 @@
         (save-donors! file new-donors)
         new-donors))))
 
-(def days-between-donations 90)
-
-(def day-millis (* 24 60 60 1000))
-
-(defn next-donation-date [last-donation]
-  (Date. (+ (.getTime last-donation)
-            (* days-between-donations day-millis))))
-
-(defn can-donate? [last-donation today]
-  (not (.before today (next-donation-date last-donation))))
-
 (defn donor-can-donate? [donor today]
   (let [last-donation (:last-donation donor)]
     (or (nil? last-donation)
-        (can-donate? last-donation today))))
+        (dates/can-donate? last-donation today))))
 
 (def rewards [{:donations 10 :reward "Zahvalnica"}
               {:donations 25 :reward "Srebrna značka"}
@@ -180,7 +158,7 @@
 (defn next-donation-text [donor]
   (when-let [last-donation (:last-donation donor)]
     (str "(sledeća donacija od "
-         (format-date (next-donation-date last-donation))
+         (dates/format-date (dates/next-donation-date last-donation))
          ")")))
 
 (defn donor->line [donor]
@@ -207,7 +185,8 @@
   (println (str "Donacija nije upisana, "
                 (:first-name donor) " " (:last-name donor)
                 " može ponovo da daje krv od "
-                (format-date (next-donation-date (:last-donation donor))))))
+                (dates/format-date
+                 (dates/next-donation-date (:last-donation donor))))))
 
 (defn donate! [file id]
   (if-not (valid-file? file)

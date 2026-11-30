@@ -1,5 +1,6 @@
 (ns blood-donor-registry.core-test
   (:require [blood-donor-registry.core :as core]
+            [blood-donor-registry.dates :as dates]
             [clojure.string :as str]
             [midje.sweet :refer [=> contains fact facts just provided]]))
 
@@ -259,26 +260,7 @@
         (slurp file) => "1,Marko,Petrovic,A+,12,abc
 2,Jelena,Nikolic,0-,3"))))
 
-(facts "about donation dates"
-  (fact "parse-date turns text into a date"
-    (core/parse-date "2026-01-01") => #inst "2026-01-01")
-
-  (fact "parse-date gives nil for bad text"
-    (core/parse-date "abc") => nil
-    (core/parse-date "1.1.2026.") => nil)
-
-  (fact "format-date turns a date into text"
-    (core/format-date #inst "2026-01-01") => "2026-01-01")
-
-  (fact "next donation is 90 days after the last one"
-    (core/next-donation-date #inst "2026-01-01") => #inst "2026-04-01")
-
-  (fact "can-donate? is false when it is too soon"
-    (core/can-donate? #inst "2026-01-01" #inst "2026-03-01") => false)
-
-  (fact "can-donate? is true when enough time has passed"
-    (core/can-donate? #inst "2026-01-01" #inst "2026-04-01") => true)
-
+(facts "about when a donor can donate"
   (fact "a donor without a date can donate"
     (core/donor-can-donate? jelena #inst "2026-03-01") => true)
 
@@ -357,8 +339,8 @@
     (core/save-donors! file donors)
     (with-out-str (core/donate! file 2))
     (let [jelena (core/find-donor (core/load-donors file) 2)]
-      (core/format-date (:last-donation jelena))
-      => (core/format-date (java.util.Date.)))))
+      (dates/format-date (:last-donation jelena))
+      => (dates/format-date (java.util.Date.)))))
 
 (fact "donate! does not record a donation that is too early"
   (let [file (temp-file)
@@ -367,7 +349,7 @@
     (str/split-lines (with-out-str (core/donate! file 2)))
     => [(str "Donacija nije upisana, Jelena Nikolic može ponovo "
              "da daje krv od "
-             (core/format-date (core/next-donation-date today)))]
+             (dates/format-date (dates/next-donation-date today)))]
     (:donations (first (core/load-donors file))) => 3))
 
 (fact "donate! says when there is no donor"
