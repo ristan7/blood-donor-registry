@@ -1,37 +1,12 @@
 (ns blood-donor-registry.core
-  (:require [blood-donor-registry.dates :as dates]
+  (:require [blood-donor-registry.csv :as csv]
+            [blood-donor-registry.dates :as dates]
             [blood-donor-registry.rewards :as rewards]
             [clojure.string :as str])
   (:import [java.util Date])
   (:gen-class))
 
 (def donors-file "resources/donors.csv")
-
-(defn convert-date
-  "Keeps bad text so the row fails validation."
-  [s]
-  (or (dates/parse-date s) s))
-
-(def donor-keys
-  [:id :first-name :last-name :blood-type :donations :last-donation])
-
-(def conversions {:id            parse-long
-                  :first-name    identity
-                  :last-name     identity
-                  :blood-type    identity
-                  :donations     parse-long
-                  :last-donation convert-date})
-
-(defn convert [k v]
-  ((get conversions k) v))
-
-(defn parse [text]
-  (map #(str/split % #",") (str/split-lines text)))
-
-(defn row->donor [row]
-  (reduce (fn [donor [k v]] (assoc donor k (convert k v)))
-          {}
-          (map vector donor-keys row)))
 
 (def blood-types #{"0+" "0-" "A+" "A-" "B+" "B-" "AB+" "AB-"})
 
@@ -51,16 +26,6 @@
 (defn valid-donor? [validations donor]
   (every? (fn [[k valid?]] (valid? (get donor k)))
           validations))
-
-(defn donor->csv-row [donor]
-  (let [row (map donor donor-keys)]
-    (str/join "," (map #(if (instance? Date %) (dates/format-date %) %) row))))
-
-(defn donors->csv [donors]
-  (str/join "\n" (map donor->csv-row donors)))
-
-(defn save-donors! [file donors]
-  (spit file (donors->csv donors)))
 
 (defn find-donor [donors id]
   (some #(when (= id (:id %)) %) donors))
@@ -87,8 +52,8 @@
   "Skips invalid rows and repeated ids."
   [file]
   (->> (slurp file)
-       parse
-       (map row->donor)
+       csv/parse
+       (map csv/row->donor)
        (reduce append [])))
 
 (defn donors-by-blood-type [blood-type donors]
@@ -117,13 +82,13 @@
           donors)))
 
 (defn valid-file? [file]
-  (= (count (parse (slurp file)))
+  (= (count (csv/parse (slurp file)))
      (count (load-donors file))))
 
 (defn record-donation! [file id date]
   (when (valid-file? file)
     (when-let [donors (record-donation (load-donors file) id date)]
-      (save-donors! file donors)
+      (csv/save-donors! file donors)
       donors)))
 
 (defn add-donor! [file first-name last-name blood-type]
@@ -131,7 +96,7 @@
     (let [donors (load-donors file)
           new-donors (add-donor donors first-name last-name blood-type)]
       (when (> (count new-donors) (count donors))
-        (save-donors! file new-donors)
+        (csv/save-donors! file new-donors)
         new-donors))))
 
 (defn donor-can-donate? [donor today]

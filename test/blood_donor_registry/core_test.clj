@@ -1,5 +1,6 @@
 (ns blood-donor-registry.core-test
   (:require [blood-donor-registry.core :as core]
+            [blood-donor-registry.csv :as csv]
             [blood-donor-registry.dates :as dates]
             [clojure.string :as str]
             [midje.sweet :refer [=> contains fact facts just provided]]))
@@ -38,22 +39,7 @@
     (.deleteOnExit file)
     file))
 
-(facts "about loading donors from CSV"
-  (fact "convert parses numeric fields and keeps text fields"
-    (core/convert :id "7") => 7
-    (core/convert :donations "12") => 12
-    (core/convert :first-name "Marko") => "Marko")
-
-  (fact "parse splits text into rows of columns"
-    (core/parse "1,Marko\n2,Jelena") => [["1" "Marko"] ["2" "Jelena"]])
-
-  (fact "row->donor builds a donor map"
-    (core/row->donor ["1" "Marko" "Petrovic" "A+" "12"]) => marko)
-
-  (fact "row->donor reads the last donation date"
-    (core/row->donor ["1" "Marko" "Petrovic" "A+" "12" "2026-01-01"])
-    => (assoc marko :last-donation #inst "2026-01-01"))
-
+(facts "about loading donors from a file"
   (fact "load-donors reads and converts every line of the file"
     (core/load-donors "donors.csv") => [marko jelena]
     (provided
@@ -79,8 +65,7 @@
   (fact "load-donors skips a row with a bad date"
     (core/load-donors "donors.csv") => [jelena]
     (provided
-      (slurp "donors.csv") => (str "1,Marko,Petrovic,A+,12,abc
-"
+      (slurp "donors.csv") => (str "1,Marko,Petrovic,A+,12,abc\n"
                                    "2,Jelena,Nikolic,0-,3"))))
 
 (facts "about donor validation"
@@ -136,45 +121,26 @@
 
     (fact "add-donor! saves the new donor to the file"
       (let [file (temp-file)]
-        (core/save-donors! file donors)
+        (csv/save-donors! file donors)
         (core/add-donor! file "Mila" "Savic" "0+")
         (core/load-donors file) => [marko jelena stefan ana mila]))
 
     (fact "add-donor! gives nil when the donor is not valid"
       (let [file (temp-file)]
-        (core/save-donors! file donors)
+        (csv/save-donors! file donors)
         (core/add-donor! file "Mila" "Savic" "X") => nil
         (core/load-donors file) => donors))))
 
-(facts "about writing donors back to CSV"
-  (fact "one donor becomes one CSV line, empty date at the end"
-    (core/donor->csv-row marko) => "1,Marko,Petrovic,A+,12,")
-
-  (fact "the last donation date is written as text"
-    (core/donor->csv-row (assoc marko :last-donation #inst "2026-01-01"))
-    => "1,Marko,Petrovic,A+,12,2026-01-01")
-
-  (fact "donors->csv is the inverse of parsing"
-    (->> donors
-         core/donors->csv
-         core/parse
-         (map core/row->donor)) => donors)
-
-  (fact "save-donors! writes donors as CSV to the file"
-    (core/save-donors! "out.csv" [marko jelena]) => nil
-    (provided
-      (spit "out.csv" "1,Marko,Petrovic,A+,12,\n2,Jelena,Nikolic,0-,3,")
-      => nil))
-
+(facts "about saving and loading donors"
   (fact "saved donors load back unchanged"
     (let [file (temp-file)]
-      (core/save-donors! file donors)
+      (csv/save-donors! file donors)
       (core/load-donors file) => donors))
 
   (fact "a saved date loads back"
     (let [file (temp-file)
           marko (assoc marko :last-donation #inst "2026-01-01")]
-      (core/save-donors! file [marko jelena])
+      (csv/save-donors! file [marko jelena])
       (core/load-donors file) => [marko jelena])))
 
 (facts "about querying donors"
@@ -220,25 +186,25 @@
 
     (fact "recorded donation is saved to the file"
       (let [file (temp-file)]
-        (core/save-donors! file donors)
+        (csv/save-donors! file donors)
         (core/record-donation! file 2 today)
         (core/find-donor (core/load-donors file) 2) => donated))
 
     (fact "unknown id leaves the file as it was"
       (let [file (temp-file)]
-        (core/save-donors! file donors)
+        (csv/save-donors! file donors)
         (core/record-donation! file 99 today)
         (core/load-donors file) => donors))
 
     (fact "record-donation! returns the donors it saved"
       (let [file (temp-file)]
-        (core/save-donors! file donors)
+        (csv/save-donors! file donors)
         (core/record-donation! file 2 today) => [marko donated stefan ana]
         (core/record-donation! file 99 today) => nil))
 
     (fact "valid-file? is false when a row is bad"
       (let [file (temp-file)]
-        (core/save-donors! file donors)
+        (csv/save-donors! file donors)
         (core/valid-file? file) => true
         (spit file "1,Marko,Petrovic,A+,12
 5,Mila,Savic,a+,7")
@@ -286,7 +252,7 @@
 
 (fact "run prints all donors"
   (let [file (temp-file)]
-    (core/save-donors! file donors)
+    (csv/save-donors! file donors)
     (str/split-lines (with-out-str (core/run file [])))
     => ["1 Marko Petrovic A+ 12 Zahvalnica"
         "2 Jelena Nikolic 0- 3"
@@ -311,13 +277,13 @@
 
 (fact "donate! says who got the donation"
   (let [file (temp-file)]
-    (core/save-donors! file donors)
+    (csv/save-donors! file donors)
     (str/split-lines (with-out-str (core/donate! file 2)))
     => ["Upisana donacija za Jelena Nikolic - ukupno 4"]))
 
 (fact "donate! writes today as the last donation"
   (let [file (temp-file)]
-    (core/save-donors! file donors)
+    (csv/save-donors! file donors)
     (with-out-str (core/donate! file 2))
     (let [jelena (core/find-donor (core/load-donors file) 2)]
       (dates/format-date (:last-donation jelena))
@@ -326,7 +292,7 @@
 (fact "donate! does not record a donation that is too early"
   (let [file (temp-file)
         today (java.util.Date.)]
-    (core/save-donors! file [(assoc jelena :last-donation today)])
+    (csv/save-donors! file [(assoc jelena :last-donation today)])
     (str/split-lines (with-out-str (core/donate! file 2)))
     => [(str "Donacija nije upisana, Jelena Nikolic može ponovo "
              "da daje krv od "
@@ -335,7 +301,7 @@
 
 (fact "donate! says when there is no donor"
   (let [file (temp-file)]
-    (core/save-donors! file donors)
+    (csv/save-donors! file donors)
     (str/split-lines (with-out-str (core/donate! file 99)))
     => ["Ne postoji donor sa ID 99"]))
 
@@ -352,13 +318,13 @@
 
 (fact "register! says who was added"
   (let [file (temp-file)]
-    (core/save-donors! file donors)
+    (csv/save-donors! file donors)
     (str/split-lines (with-out-str (core/register! file "Mila" "Savic" "0+")))
     => ["Upisan novi donor: Mila Savic, ID 5"]))
 
 (fact "register! says when the donor is not added"
   (let [file (temp-file)]
-    (core/save-donors! file donors)
+    (csv/save-donors! file donors)
     (str/split-lines (with-out-str (core/register! file "Mila" "Savic" "X")))
     => ["Donor nije upisan, proverite ime i krvnu grupu"]))
 
