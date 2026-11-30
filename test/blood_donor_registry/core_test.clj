@@ -258,7 +258,15 @@
     (core/can-donate? #inst "2026-01-01" #inst "2026-03-01") => false)
 
   (fact "can-donate? is true when enough time has passed"
-    (core/can-donate? #inst "2026-01-01" #inst "2026-04-01") => true))
+    (core/can-donate? #inst "2026-01-01" #inst "2026-04-01") => true)
+
+  (fact "a donor without a date can donate"
+    (core/donor-can-donate? jelena #inst "2026-03-01") => true)
+
+  (fact "donor-can-donate? looks at the last donation"
+    (let [jelena (assoc jelena :last-donation #inst "2026-01-01")]
+      (core/donor-can-donate? jelena #inst "2026-03-01") => false
+      (core/donor-can-donate? jelena #inst "2026-04-01") => true)))
 
 (facts "about rewards"
   (fact "no reward below the first threshold"
@@ -326,6 +334,16 @@
     (let [jelena (core/find-donor (core/load-donors file) 2)]
       (core/format-date (:last-donation jelena))
       => (core/format-date (java.util.Date.)))))
+
+(fact "donate! does not record a donation that is too early"
+  (let [file (temp-file)
+        today (java.util.Date.)]
+    (core/save-donors! file [(assoc jelena :last-donation today)])
+    (str/split-lines (with-out-str (core/donate! file 2)))
+    => [(str "Donacija nije upisana, Jelena Nikolic može ponovo "
+             "da daje krv od "
+             (core/format-date (core/next-donation-date today)))]
+    (:donations (first (core/load-donors file))) => 3))
 
 (fact "donate! says when there is no donor"
   (let [file (temp-file)]

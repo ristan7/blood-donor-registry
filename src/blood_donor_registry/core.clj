@@ -149,6 +149,11 @@
 (defn can-donate? [last-donation today]
   (not (.before today (next-donation-date last-donation))))
 
+(defn donor-can-donate? [donor today]
+  (let [last-donation (:last-donation donor)]
+    (or (nil? last-donation)
+        (can-donate? last-donation today))))
+
 (def rewards [{:donations 10 :reward "Zahvalnica"}
               {:donations 25 :reward "Srebrna značka"}
               {:donations 50 :reward "Zlatna značka"}
@@ -188,12 +193,22 @@
            "- ukupno"
            (:donations donor)))
 
+(defn print-too-early [donor]
+  (println (str "Donacija nije upisana, "
+                (:first-name donor) " " (:last-name donor)
+                " može ponovo da daje krv od "
+                (format-date (next-donation-date (:last-donation donor))))))
+
 (defn donate! [file id]
   (if-not (valid-file? file)
     (println "Fajl ima neispravne redove, donacija nije upisana")
-    (if-let [donors (record-donation! file id (Date.))]
-      (print-donation (find-donor donors id))
-      (println "Ne postoji donor sa ID" id))))
+    (let [today (Date.)
+          donor (find-donor (load-donors file) id)]
+      (if-not donor
+        (println "Ne postoji donor sa ID" id)
+        (if (donor-can-donate? donor today)
+          (print-donation (find-donor (record-donation! file id today) id))
+          (print-too-early donor))))))
 
 (defn print-new-donor [donor]
   (println (str "Upisan novi donor: "
