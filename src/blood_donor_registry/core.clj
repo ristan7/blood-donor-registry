@@ -1,5 +1,6 @@
 (ns blood-donor-registry.core
   (:require [blood-donor-registry.dates :as dates]
+            [blood-donor-registry.rewards :as rewards]
             [clojure.string :as str])
   (:import [java.util Date])
   (:gen-class))
@@ -138,23 +139,6 @@
     (or (nil? last-donation)
         (dates/can-donate? last-donation today))))
 
-(def rewards [{:donations 10 :reward "Zahvalnica"}
-              {:donations 25 :reward "Srebrna značka"}
-              {:donations 50 :reward "Zlatna značka"}
-              {:donations 75 :reward "Plaketa"}
-              {:donations 100 :reward "Povelja"}])
-
-(defn earned-rewards [donations]
-  (take-while #(>= donations (:donations %)) rewards))
-
-(defn reward-for [donations]
-  (last (earned-rewards donations)))
-
-(defn donors-with-reward
-  "Matches only the highest earned reward."
-  [reward-name donors]
-  (filter #(= reward-name (-> % :donations reward-for :reward)) donors))
-
 (defn next-donation-text [donor]
   (when-let [last-donation (:last-donation donor)]
     (str "(sledeća donacija od "
@@ -167,7 +151,7 @@
                               (:last-name donor)
                               (:blood-type donor)
                               (:donations donor)
-                              (:reward (reward-for (:donations donor)))
+                              (:reward (rewards/reward-for (:donations donor)))
                               (next-donation-text donor)])))
 
 (defn print-donors [donors]

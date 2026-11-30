@@ -269,25 +269,6 @@
       (core/donor-can-donate? jelena #inst "2026-03-01") => false
       (core/donor-can-donate? jelena #inst "2026-04-01") => true)))
 
-(facts "about rewards"
-  (fact "no reward below the first threshold"
-    (core/reward-for 9) => nil
-    (core/earned-rewards 3) => empty?)
-
-  (fact "the threshold itself earns the reward"
-    (:reward (core/reward-for 10)) => "Zahvalnica")
-
-  (fact "the highest reached reward is returned"
-    (:reward (core/reward-for 51)) => "Zlatna značka"
-    (:reward (core/reward-for 250)) => "Povelja")
-
-  (fact "earned-rewards lists every reached reward in order"
-    (map :reward (core/earned-rewards 27)) => ["Zahvalnica" "Srebrna značka"])
-
-  (fact "donors-with-reward finds donors by their highest reward"
-    (core/donors-with-reward "Zahvalnica" donors) => [marko]
-    (core/donors-with-reward "Povelja" donors) => empty?))
-
 (fact "main runs with the donors file"
   (core/-main "donate" "2") => nil
   (provided
