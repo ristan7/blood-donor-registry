@@ -1,18 +1,7 @@
 (ns blood-donor-registry.csv-test
   (:require [blood-donor-registry.csv :as csv]
+            [blood-donor-registry.test-data :refer [jelena marko]]
             [midje.sweet :refer [=> fact facts provided]]))
-
-(def marko {:id         1
-            :first-name "Marko"
-            :last-name  "Petrovic"
-            :blood-type "A+"
-            :donations  12})
-
-(def jelena {:id         2
-             :first-name "Jelena"
-             :last-name  "Nikolic"
-             :blood-type "0-"
-             :donations  3})
 
 (facts "about reading CSV"
   (fact "convert parses numeric fields and keeps text fields"

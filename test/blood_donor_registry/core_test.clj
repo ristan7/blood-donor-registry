@@ -2,238 +2,11 @@
   (:require [blood-donor-registry.core :as core]
             [blood-donor-registry.csv :as csv]
             [blood-donor-registry.dates :as dates]
+            [blood-donor-registry.registry :as registry]
+            [blood-donor-registry.test-data :refer [donors jelena marko
+                                                    temp-file]]
             [clojure.string :as str]
-            [midje.sweet :refer [=> contains fact facts just provided]]))
-
-(def marko {:id         1
-            :first-name "Marko"
-            :last-name  "Petrovic"
-            :blood-type "A+"
-            :donations  12})
-
-(def jelena {:id         2
-             :first-name "Jelena"
-             :last-name  "Nikolic"
-             :blood-type "0-"
-             :donations  3})
-
-(def stefan {:id         3
-             :first-name "Stefan"
-             :last-name  "Jovanovic"
-             :blood-type "B+"
-             :donations  27})
-
-(def ana {:id         4
-          :first-name "Ana"
-          :last-name  "Ilic"
-          :blood-type "AB+"
-          :donations  51})
-
-(def donors [marko jelena stefan ana])
-
-(defn valid? [donor]
-  (core/valid-donor? core/donor-validations donor))
-
-(defn temp-file []
-  (let [file (java.io.File/createTempFile "donors" ".csv")]
-    (.deleteOnExit file)
-    file))
-
-(facts "about loading donors from a file"
-  (fact "load-donors reads and converts every line of the file"
-    (core/load-donors "donors.csv") => [marko jelena]
-    (provided
-      (slurp "donors.csv") => "1,Marko,Petrovic,A+,12\n2,Jelena,Nikolic,0-,3"))
-
-  (fact "load-donors skips rows that are not valid donors"
-    (core/load-donors "donors.csv") => [marko jelena]
-    (provided
-      (slurp "donors.csv") => (str "1,Marko,Petrovic,A+,12\n"
-                                   "5,Mila,Savic,X+,4\n"
-                                   "\n"
-                                   "6,Ivan,Ivic,B-,abc\n"
-                                   "7,Nina\n"
-                                   "2,Jelena,Nikolic,0-,3")))
-
-  (fact "load-donors keeps only the first row for a repeated id"
-    (core/load-donors "donors.csv") => [marko jelena]
-    (provided
-      (slurp "donors.csv") => (str "1,Marko,Petrovic,A+,12\n"
-                                   "2,Jelena,Nikolic,0-,3\n"
-                                   "1,Mila,Savic,0+,4")))
-
-  (fact "load-donors skips a row with a bad date"
-    (core/load-donors "donors.csv") => [jelena]
-    (provided
-      (slurp "donors.csv") => (str "1,Marko,Petrovic,A+,12,abc\n"
-                                   "2,Jelena,Nikolic,0-,3"))))
-
-(facts "about donor validation"
-  (fact "a complete donor is valid"
-    (valid? marko) => true)
-
-  (fact "unknown blood type is rejected"
-    (valid? (assoc marko :blood-type "C+")) => false)
-
-  (fact "blank names are rejected"
-    (valid? (assoc marko :first-name "  ")) => false)
-
-  (fact "negative or missing donations are rejected"
-    (valid? (assoc marko :donations -1)) => false
-    (valid? (dissoc marko :donations)) => false)
-
-  (fact "id has to be a positive integer"
-    (valid? (assoc marko :id 0)) => false
-    (valid? (assoc marko :id nil)) => false)
-
-  (fact "a first-time donor with zero donations is valid"
-    (valid? (assoc marko :donations 0)) => true)
-
-  (fact "last donation has to be a date"
-    (valid? (assoc marko :last-donation #inst "2026-01-01")) => true
-    (valid? (assoc marko :last-donation "2026-01-01")) => false))
-
-(facts "about appending donors"
-  (let [mila {:id         5
-              :first-name "Mila"
-              :last-name  "Savic"
-              :blood-type "0+"
-              :donations  0}]
-    (fact "a valid donor is appended at the end"
-      (core/append donors mila) => (just [marko jelena stefan ana mila]))
-
-    (fact "an invalid donor is not appended"
-      (core/append donors (assoc mila :blood-type "X")) => donors)
-
-    (fact "a donor with an existing id is not appended"
-      (core/append donors (assoc mila :id 1)) => donors)
-
-    (fact "next-id gives the id for a new donor"
-      (core/next-id donors) => 5)
-
-    (fact "next-id looks at the biggest id, not the count"
-      (core/next-id [marko stefan]) => 4
-      (core/next-id []) => 1)
-
-    (fact "add-donor adds a new donor with no donations"
-      (core/add-donor donors "Mila" "Savic" "0+")
-      => [marko jelena stefan ana mila])
-
-    (fact "add-donor! saves the new donor to the file"
-      (let [file (temp-file)]
-        (csv/save-donors! file donors)
-        (core/add-donor! file "Mila" "Savic" "0+")
-        (core/load-donors file) => [marko jelena stefan ana mila]))
-
-    (fact "add-donor! gives nil when the donor is not valid"
-      (let [file (temp-file)]
-        (csv/save-donors! file donors)
-        (core/add-donor! file "Mila" "Savic" "X") => nil
-        (core/load-donors file) => donors))))
-
-(facts "about saving and loading donors"
-  (fact "saved donors load back unchanged"
-    (let [file (temp-file)]
-      (csv/save-donors! file donors)
-      (core/load-donors file) => donors))
-
-  (fact "a saved date loads back"
-    (let [file (temp-file)
-          marko (assoc marko :last-donation #inst "2026-01-01")]
-      (csv/save-donors! file [marko jelena])
-      (core/load-donors file) => [marko jelena])))
-
-(facts "about querying donors"
-  (fact "find-donor returns the donor with the given id"
-    (core/find-donor donors 3) => stefan
-    (core/find-donor donors 99) => nil)
-
-  (fact "donors-by-blood-type filters on blood type"
-    (core/donors-by-blood-type "0-" donors) => [jelena]
-    (core/donors-by-blood-type "AB-" donors) => empty?)
-
-  (fact "top-donors returns the n donors with most donations"
-    (core/top-donors 2 donors) => [ana stefan])
-
-  (fact "query functions compose with ->>"
-    (->> (conj donors (assoc ana :id 5 :blood-type "B+" :donations 80))
-         (core/donors-by-blood-type "B+")
-         (core/top-donors 1)
-         (map :id)) => [5])
-
-  (fact "count-by-blood-type counts donors per type"
-    (core/count-by-blood-type (conj donors (assoc jelena :id 9)))
-    => (contains {"0-" 2 "A+" 1}))
-
-  (fact "total-donations sums every donation"
-    (core/total-donations donors) => 93))
-
-(facts "about recording donations"
-  (let [today #inst "2026-11-29"
-        donated (assoc jelena :donations 4 :last-donation today)]
-    (fact "add-donation adds one donation and the date"
-      (core/add-donation jelena today) => donated)
-
-    (fact "donor gets one more donation"
-      (core/record-donation donors 2 today)
-      => [marko donated stefan ana])
-
-    (fact "donors stay a vector"
-      (core/record-donation donors 2 today) => vector?)
-
-    (fact "unknown id gives nil"
-      (core/record-donation donors 99 today) => nil)
-
-    (fact "recorded donation is saved to the file"
-      (let [file (temp-file)]
-        (csv/save-donors! file donors)
-        (core/record-donation! file 2 today)
-        (core/find-donor (core/load-donors file) 2) => donated))
-
-    (fact "unknown id leaves the file as it was"
-      (let [file (temp-file)]
-        (csv/save-donors! file donors)
-        (core/record-donation! file 99 today)
-        (core/load-donors file) => donors))
-
-    (fact "record-donation! returns the donors it saved"
-      (let [file (temp-file)]
-        (csv/save-donors! file donors)
-        (core/record-donation! file 2 today) => [marko donated stefan ana]
-        (core/record-donation! file 99 today) => nil))
-
-    (fact "valid-file? is false when a row is bad"
-      (let [file (temp-file)]
-        (csv/save-donors! file donors)
-        (core/valid-file? file) => true
-        (spit file "1,Marko,Petrovic,A+,12
-5,Mila,Savic,a+,7")
-        (core/valid-file? file) => false))
-
-    (fact "bad row is not deleted when recording a donation"
-      (let [file (temp-file)]
-        (spit file "1,Marko,Petrovic,A+,12
-5,Mila,Savic,a+,7")
-        (core/record-donation! file 1 today) => nil
-        (slurp file) => "1,Marko,Petrovic,A+,12
-5,Mila,Savic,a+,7"))
-
-    (fact "row with a bad date is not deleted when recording a donation"
-      (let [file (temp-file)]
-        (spit file "1,Marko,Petrovic,A+,12,abc
-2,Jelena,Nikolic,0-,3")
-        (core/record-donation! file 2 today) => nil
-        (slurp file) => "1,Marko,Petrovic,A+,12,abc
-2,Jelena,Nikolic,0-,3"))))
-
-(facts "about when a donor can donate"
-  (fact "a donor without a date can donate"
-    (core/donor-can-donate? jelena #inst "2026-03-01") => true)
-
-  (fact "donor-can-donate? looks at the last donation"
-    (let [jelena (assoc jelena :last-donation #inst "2026-01-01")]
-      (core/donor-can-donate? jelena #inst "2026-03-01") => false
-      (core/donor-can-donate? jelena #inst "2026-04-01") => true)))
+            [midje.sweet :refer [=> fact facts provided]]))
 
 (fact "main runs with the donors file"
   (core/-main "donate" "2") => nil
@@ -285,7 +58,7 @@
   (let [file (temp-file)]
     (csv/save-donors! file donors)
     (with-out-str (core/donate! file 2))
-    (let [jelena (core/find-donor (core/load-donors file) 2)]
+    (let [jelena (registry/find-donor (registry/load-donors file) 2)]
       (dates/format-date (:last-donation jelena))
       => (dates/format-date (java.util.Date.)))))
 
@@ -297,7 +70,7 @@
     => [(str "Donacija nije upisana, Jelena Nikolic može ponovo "
              "da daje krv od "
              (dates/format-date (dates/next-donation-date today)))]
-    (:donations (first (core/load-donors file))) => 3))
+    (:donations (first (registry/load-donors file))) => 3))
 
 (fact "donate! says when there is no donor"
   (let [file (temp-file)]
