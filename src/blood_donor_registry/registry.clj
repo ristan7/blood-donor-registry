@@ -1,0 +1,101 @@
+(ns blood-donor-registry.registry
+  (:require [blood-donor-registry.csv :as csv]
+            [blood-donor-registry.dates :as dates]
+            [clojure.string :as str])
+  (:import [java.util Date]))
+
+(def blood-types #{"0+" "0-" "A+" "A-" "B+" "B-" "AB+" "AB-"})
+
+(defn non-blank-string? [s]
+  (and (string? s) (not (str/blank? s))))
+
+(defn optional-date? [x]
+  (or (nil? x) (instance? Date x)))
+
+(def donor-validations {:id            pos-int?
+                        :first-name    non-blank-string?
+                        :last-name     non-blank-string?
+                        :blood-type    blood-types
+                        :donations     nat-int?
+                        :last-donation optional-date?})
+
+(defn valid-donor? [validations donor]
+  (every? (fn [[k valid?]] (valid? (get donor k)))
+          validations))
+
+(defn find-donor [donors id]
+  (some #(when (= id (:id %)) %) donors))
+
+(defn append
+  "Ignores an invalid donor or a taken id."
+  [donors donor]
+  (if (and (valid-donor? donor-validations donor)
+           (nil? (find-donor donors (:id donor))))
+    (conj (vec donors) donor)
+    donors))
+
+(defn next-id [donors]
+  (inc (reduce max 0 (map :id donors))))
+
+(defn add-donor [donors first-name last-name blood-type]
+  (append donors {:id         (next-id donors)
+                  :first-name first-name
+                  :last-name  last-name
+                  :blood-type blood-type
+                  :donations  0}))
+
+(defn load-donors
+  "Skips invalid rows and repeated ids."
+  [file]
+  (->> (slurp file)
+       csv/parse
+       (map csv/row->donor)
+       (reduce append [])))
+
+(defn donors-by-blood-type [blood-type donors]
+  (filter #(= blood-type (:blood-type %)) donors))
+
+(defn top-donors [n donors]
+  (take n (sort-by :donations > donors)))
+
+(defn count-by-blood-type [donors]
+  (frequencies (map :blood-type donors)))
+
+(defn total-donations [donors]
+  (reduce + (map :donations donors)))
+
+(defn add-donation [donor date]
+  (-> donor
+      (update-in [:donations] inc)
+      (assoc :last-donation date)))
+
+(defn record-donation [donors id date]
+  (when (find-donor donors id)
+    (mapv (fn [donor]
+            (if (= (:id donor) id)
+              (add-donation donor date)
+              donor))
+          donors)))
+
+(defn valid-file? [file]
+  (= (count (csv/parse (slurp file)))
+     (count (load-donors file))))
+
+(defn record-donation! [file id date]
+  (when (valid-file? file)
+    (when-let [donors (record-donation (load-donors file) id date)]
+      (csv/save-donors! file donors)
+      donors)))
+
+(defn add-donor! [file first-name last-name blood-type]
+  (when (valid-file? file)
+    (let [donors (load-donors file)
+          new-donors (add-donor donors first-name last-name blood-type)]
+      (when (> (count new-donors) (count donors))
+        (csv/save-donors! file new-donors)
+        new-donors))))
+
+(defn donor-can-donate? [donor today]
+  (let [last-donation (:last-donation donor)]
+    (or (nil? last-donation)
+        (dates/can-donate? last-donation today))))

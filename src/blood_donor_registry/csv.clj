@@ -1,0 +1,40 @@
+(ns blood-donor-registry.csv
+  (:require [blood-donor-registry.dates :as dates]
+            [clojure.string :as str])
+  (:import [java.util Date]))
+
+(defn convert-date
+  "Keeps bad text so the row fails validation."
+  [s]
+  (or (dates/parse-date s) s))
+
+(def donor-keys
+  [:id :first-name :last-name :blood-type :donations :last-donation])
+
+(def conversions {:id            parse-long
+                  :first-name    identity
+                  :last-name     identity
+                  :blood-type    identity
+                  :donations     parse-long
+                  :last-donation convert-date})
+
+(defn convert [k v]
+  ((get conversions k) v))
+
+(defn parse [text]
+  (map #(str/split % #",") (str/split-lines text)))
+
+(defn row->donor [row]
+  (reduce (fn [donor [k v]] (assoc donor k (convert k v)))
+          {}
+          (map vector donor-keys row)))
+
+(defn donor->csv-row [donor]
+  (let [row (map donor donor-keys)]
+    (str/join "," (map #(if (instance? Date %) (dates/format-date %) %) row))))
+
+(defn donors->csv [donors]
+  (str/join "\n" (map donor->csv-row donors)))
+
+(defn save-donors! [file donors]
+  (spit file (donors->csv donors)))
