@@ -64,18 +64,26 @@
 (defn total-donations [donors]
   (reduce + (map :donations donors)))
 
+(defn donor-can-donate? [donor today]
+  (let [last-donation (:last-donation donor)]
+    (or (nil? last-donation)
+        (dates/can-donate? last-donation today))))
+
 (defn add-donation [donor date]
   (-> donor
       (update-in [:donations] inc)
       (assoc :last-donation date)))
 
-(defn record-donation [donors id date]
-  (when (find-donor donors id)
-    (mapv (fn [donor]
-            (if (= (:id donor) id)
-              (add-donation donor date)
-              donor))
-          donors)))
+(defn record-donation
+  "Nil for an unknown id or a too early date."
+  [donors id date]
+  (when-let [found (find-donor donors id)]
+    (when (donor-can-donate? found date)
+      (mapv (fn [donor]
+              (if (= (:id donor) id)
+                (add-donation donor date)
+                donor))
+            donors))))
 
 (defn valid-file? [file]
   (= (count (csv/parse (slurp file)))
@@ -94,8 +102,3 @@
       (when (> (count new-donors) (count donors))
         (csv/save-donors! file new-donors)
         new-donors))))
-
-(defn donor-can-donate? [donor today]
-  (let [last-donation (:last-donation donor)]
-    (or (nil? last-donation)
-        (dates/can-donate? last-donation today))))

@@ -153,6 +153,9 @@
     (fact "unknown id gives nil"
       (registry/record-donation donors 99 today) => nil)
 
+    (fact "too early donation gives nil"
+      (registry/record-donation [donated] 2 #inst "2026-12-15") => nil)
+
     (fact "recorded donation is saved to the file"
       (let [file (temp-file)]
         (csv/save-donors! file donors)
@@ -164,6 +167,12 @@
         (csv/save-donors! file donors)
         (registry/record-donation! file 99 today)
         (registry/load-donors file) => donors))
+
+    (fact "too early donation leaves the file as it was"
+      (let [file (temp-file)]
+        (csv/save-donors! file [donated])
+        (registry/record-donation! file 2 #inst "2026-12-15") => nil
+        (registry/load-donors file) => [donated]))
 
     (fact "record-donation! returns the donors it saved"
       (let [file (temp-file)]
