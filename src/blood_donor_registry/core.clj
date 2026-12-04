@@ -41,17 +41,17 @@
                 (dates/format-date
                  (dates/next-donation-date (:last-donation donor))))))
 
+(defn print-refusal [file id]
+  (if-let [donors (registry/read-donors file)]
+    (if-let [donor (registry/find-donor donors id)]
+      (print-too-early donor)
+      (println "Ne postoji donor sa ID" id))
+    (println "Fajl ima neispravne redove, donacija nije upisana")))
+
 (defn donate! [file id]
-  (if-not (registry/valid-file? file)
-    (println "Fajl ima neispravne redove, donacija nije upisana")
-    (let [today (Date.)
-          donor (registry/find-donor (registry/load-donors file) id)]
-      (if-not donor
-        (println "Ne postoji donor sa ID" id)
-        (if (registry/donor-can-donate? donor today)
-          (print-donation
-           (registry/find-donor (registry/record-donation! file id today) id))
-          (print-too-early donor))))))
+  (if-let [donors (registry/record-donation! file id (Date.))]
+    (print-donation (registry/find-donor donors id))
+    (print-refusal file id)))
 
 (defn print-new-donor [donor]
   (println (str "Upisan novi donor: "

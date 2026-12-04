@@ -62,6 +62,13 @@
       (dates/format-date (:last-donation jelena))
       => (dates/format-date (java.util.Date.)))))
 
+(fact "donate! reads the file only once"
+  (let [file (temp-file)]
+    (str/split-lines (with-out-str (core/donate! file 2)))
+    => ["Upisana donacija za Jelena Nikolic - ukupno 4"]
+    (provided
+      (slurp file) => "2,Jelena,Nikolic,0-,3" :times 1)))
+
 (fact "donate! does not record a donation that is too early"
   (let [file (temp-file)
         today (java.util.Date.)]

@@ -35,7 +35,17 @@
     (registry/load-donors "donors.csv") => [jelena]
     (provided
       (slurp "donors.csv") => (str "1,Marko,Petrovic,A+,12,abc\n"
-                                   "2,Jelena,Nikolic,0-,3"))))
+                                   "2,Jelena,Nikolic,0-,3")))
+
+  (fact "read-donors gives all donors from a good file"
+    (registry/read-donors "donors.csv") => [marko jelena]
+    (provided
+      (slurp "donors.csv") => "1,Marko,Petrovic,A+,12\n2,Jelena,Nikolic,0-,3"))
+
+  (fact "read-donors gives nil when a row is bad"
+    (registry/read-donors "donors.csv") => nil
+    (provided
+      (slurp "donors.csv") => "1,Marko,Petrovic,A+,12\n5,Mila,Savic,a+,7")))
 
 (facts "about donor validation"
   (fact "a complete donor is valid"

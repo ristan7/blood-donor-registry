@@ -44,13 +44,21 @@
                   :blood-type blood-type
                   :donations  0}))
 
-(defn load-donors
+(defn rows->donors
   "Skips invalid rows and repeated ids."
+  [rows]
+  (reduce append [] (map csv/row->donor rows)))
+
+(defn load-donors [file]
+  (rows->donors (csv/parse (slurp file))))
+
+(defn read-donors
+  "Nil when the file has bad rows."
   [file]
-  (->> (slurp file)
-       csv/parse
-       (map csv/row->donor)
-       (reduce append [])))
+  (let [rows (csv/parse (slurp file))
+        donors (rows->donors rows)]
+    (when (= (count rows) (count donors))
+      donors)))
 
 (defn donors-by-blood-type [blood-type donors]
   (filter #(= blood-type (:blood-type %)) donors))
@@ -86,14 +94,13 @@
             donors))))
 
 (defn valid-file? [file]
-  (= (count (csv/parse (slurp file)))
-     (count (load-donors file))))
+  (boolean (read-donors file)))
 
 (defn record-donation! [file id date]
-  (when (valid-file? file)
-    (when-let [donors (record-donation (load-donors file) id date)]
-      (csv/save-donors! file donors)
-      donors)))
+  (when-let [donors (read-donors file)]
+    (when-let [new-donors (record-donation donors id date)]
+      (csv/save-donors! file new-donors)
+      new-donors)))
 
 (defn add-donor! [file first-name last-name blood-type]
   (when (valid-file? file)
