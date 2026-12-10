@@ -37,6 +37,12 @@
       (slurp "donors.csv") => (str "1,Marko,Petrovic,A+,12,abc\n"
                                    "2,Jelena,Nikolic,0-,3")))
 
+  (fact "load-donors skips a row with a day that does not exist"
+    (registry/load-donors "donors.csv") => [jelena]
+    (provided
+      (slurp "donors.csv") => (str "1,Marko,Petrovic,A+,12,2026-13-45\n"
+                                   "2,Jelena,Nikolic,0-,3")))
+
   (fact "read-donors gives all donors from a good file"
     (registry/read-donors "donors.csv") => [marko jelena]
     (provided

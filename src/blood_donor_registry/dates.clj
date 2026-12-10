@@ -6,12 +6,16 @@
   (doto (SimpleDateFormat. "yyyy-MM-dd")
     (.setTimeZone (TimeZone/getTimeZone "UTC"))))
 
-(defn parse-date [s]
-  (when (re-find #"^\d{4}-\d{2}-\d{2}$" s)
-    (.parse date-format s)))
-
 (defn format-date [^Date date]
   (.format date-format date))
+
+(defn parse-date
+  "Nil for a day that does not exist."
+  [s]
+  (when (re-find #"^\d{4}-\d{2}-\d{2}$" s)
+    (let [date (.parse date-format s)]
+      (when (= s (format-date date))
+        date))))
 
 (def days-between-donations 90)
 

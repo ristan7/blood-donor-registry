@@ -10,6 +10,15 @@
     (dates/parse-date "abc") => nil
     (dates/parse-date "1.1.2026.") => nil)
 
+  (fact "parse-date gives nil for a day that does not exist"
+    (dates/parse-date "2026-13-45") => nil
+    (dates/parse-date "2026-02-30") => nil
+    (dates/parse-date "2026-00-10") => nil)
+
+  (fact "parse-date knows leap years"
+    (dates/parse-date "2028-02-29") => #inst "2028-02-29"
+    (dates/parse-date "2026-02-29") => nil)
+
   (fact "format-date turns a date into text"
     (dates/format-date #inst "2026-01-01") => "2026-01-01")
 
