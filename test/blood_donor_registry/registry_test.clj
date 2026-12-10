@@ -70,7 +70,16 @@
 
   (fact "last donation has to be a date"
     (valid? (assoc marko :last-donation #inst "2026-01-01")) => true
-    (valid? (assoc marko :last-donation "2026-01-01")) => false))
+    (valid? (assoc marko :last-donation "2026-01-01")) => false)
+
+  (fact "invalid-keys says which data is wrong"
+    (registry/invalid-keys registry/donor-validations marko) => empty?
+    (registry/invalid-keys registry/donor-validations
+                           (assoc marko :blood-type "C+"))
+    => [:blood-type]
+    (registry/invalid-keys registry/donor-validations
+                           (assoc marko :first-name "" :blood-type "C+"))
+    => (just [:first-name :blood-type] :in-any-order)))
 
 (facts "about appending donors"
   (let [mila {:id         5

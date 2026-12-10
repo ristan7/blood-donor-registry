@@ -19,9 +19,12 @@
                         :donations     nat-int?
                         :last-donation optional-date?})
 
+(defn invalid-keys [validations donor]
+  (map first (remove (fn [[k valid?]] (valid? (get donor k)))
+                     validations)))
+
 (defn valid-donor? [validations donor]
-  (every? (fn [[k valid?]] (valid? (get donor k)))
-          validations))
+  (empty? (invalid-keys validations donor)))
 
 (defn find-donor [donors id]
   (some #(when (= id (:id %)) %) donors))
@@ -37,14 +40,17 @@
 (defn next-id [donors]
   (inc (reduce max 0 (map :id donors))))
 
+(defn new-donor [donors first-name last-name blood-type]
+  {:id         (next-id donors)
+   :first-name first-name
+   :last-name  last-name
+   :blood-type blood-type
+   :donations  0})
+
 (defn add-donor
   "Nil when the new donor is not valid."
   [donors first-name last-name blood-type]
-  (let [donor {:id         (next-id donors)
-               :first-name first-name
-               :last-name  last-name
-               :blood-type blood-type
-               :donations  0}]
+  (let [donor (new-donor donors first-name last-name blood-type)]
     (when (valid-donor? donor-validations donor)
       (conj (vec donors) donor))))
 

@@ -58,15 +58,28 @@
                 (:first-name donor) " " (:last-name donor)
                 ", ID " (:id donor))))
 
-(defn print-not-added [file]
-  (if (registry/read-donors file)
-    (println "Donor nije upisan, proverite ime i krvnu grupu")
+(defn problem-text [donor k]
+  (case k
+    :first-name "ime je prazno"
+    :last-name "prezime je prazno"
+    :blood-type (str "nepoznata krvna grupa " (:blood-type donor))
+    (str "neispravan podatak " (name k))))
+
+(defn print-problems [donor]
+  (let [problems (registry/invalid-keys registry/donor-validations donor)]
+    (println (str "Donor nije upisan: "
+                  (str/join ", " (map #(problem-text donor %) problems))))))
+
+(defn print-not-added [file first-name last-name blood-type]
+  (if-let [donors (registry/read-donors file)]
+    (print-problems
+     (registry/new-donor donors first-name last-name blood-type))
     (println "Fajl ima neispravne redove, donor nije upisan")))
 
 (defn register! [file first-name last-name blood-type]
   (if-let [donors (registry/add-donor! file first-name last-name blood-type)]
     (print-new-donor (last donors))
-    (print-not-added file)))
+    (print-not-added file first-name last-name blood-type)))
 
 (defn parse-id [s]
   (when s

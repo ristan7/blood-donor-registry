@@ -114,7 +114,20 @@
   (let [file (temp-file)]
     (csv/save-donors! file donors)
     (str/split-lines (with-out-str (core/register! file "Mila" "Savic" "X")))
-    => ["Donor nije upisan, proverite ime i krvnu grupu"]))
+    => ["Donor nije upisan: nepoznata krvna grupa X"]))
+
+(fact "register! says every problem with the new donor"
+  (let [file (temp-file)]
+    (csv/save-donors! file donors)
+    (str/split-lines (with-out-str (core/register! file "" " " "X")))
+    => [(str "Donor nije upisan: ime je prazno, prezime je prazno, "
+             "nepoznata krvna grupa X")]))
+
+(fact "problem-text explains each wrong key"
+  (core/problem-text marko :first-name) => "ime je prazno"
+  (core/problem-text marko :last-name) => "prezime je prazno"
+  (core/problem-text marko :blood-type) => "nepoznata krvna grupa A+"
+  (core/problem-text marko :id) => "neispravan podatak id")
 
 (fact "register! warns when the file has bad rows"
   (let [file (temp-file)]
