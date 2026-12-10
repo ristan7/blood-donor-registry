@@ -102,6 +102,14 @@
     (str/split-lines (with-out-str (core/register! file "Mila" "Savic" "0+")))
     => ["Upisan novi donor: Mila Savic, ID 5"]))
 
+(fact "register! reads the file only once"
+  (let [file (temp-file)]
+    (str/split-lines (with-out-str (core/register! file "Mila" "Savic" "0+")))
+    => ["Upisan novi donor: Mila Savic, ID 3"]
+    (provided
+      (slurp file) => "1,Marko,Petrovic,A+,12\n2,Jelena,Nikolic,0-,3"
+      :times 1)))
+
 (fact "register! says when the donor is not added"
   (let [file (temp-file)]
     (csv/save-donors! file donors)

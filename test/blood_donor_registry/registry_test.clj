@@ -98,6 +98,10 @@
       (registry/add-donor donors "Mila" "Savic" "0+")
       => [marko jelena stefan ana mila])
 
+    (fact "add-donor gives nil when the donor is not valid"
+      (registry/add-donor donors "Mila" "Savic" "X") => nil
+      (registry/add-donor donors "" "Savic" "0+") => nil)
+
     (fact "add-donor! saves the new donor to the file"
       (let [file (temp-file)]
         (csv/save-donors! file donors)
@@ -108,7 +112,13 @@
       (let [file (temp-file)]
         (csv/save-donors! file donors)
         (registry/add-donor! file "Mila" "Savic" "X") => nil
-        (registry/load-donors file) => donors))))
+        (registry/load-donors file) => donors))
+
+    (fact "add-donor! does not touch a file with bad rows"
+      (let [file (temp-file)]
+        (spit file "1,Marko,Petrovic,A+,12\n5,Mila,Savic,a+,7")
+        (registry/add-donor! file "Ivan" "Ivic" "B+") => nil
+        (slurp file) => "1,Marko,Petrovic,A+,12\n5,Mila,Savic,a+,7"))))
 
 (facts "about saving and loading donors"
   (fact "saved donors load back unchanged"
@@ -189,14 +199,6 @@
         (csv/save-donors! file donors)
         (registry/record-donation! file 2 today) => [marko donated stefan ana]
         (registry/record-donation! file 99 today) => nil))
-
-    (fact "valid-file? is false when a row is bad"
-      (let [file (temp-file)]
-        (csv/save-donors! file donors)
-        (registry/valid-file? file) => true
-        (spit file "1,Marko,Petrovic,A+,12
-5,Mila,Savic,a+,7")
-        (registry/valid-file? file) => false))
 
     (fact "bad row is not deleted when recording a donation"
       (let [file (temp-file)]

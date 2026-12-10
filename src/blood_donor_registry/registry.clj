@@ -37,12 +37,16 @@
 (defn next-id [donors]
   (inc (reduce max 0 (map :id donors))))
 
-(defn add-donor [donors first-name last-name blood-type]
-  (append donors {:id         (next-id donors)
-                  :first-name first-name
-                  :last-name  last-name
-                  :blood-type blood-type
-                  :donations  0}))
+(defn add-donor
+  "Nil when the new donor is not valid."
+  [donors first-name last-name blood-type]
+  (let [donor {:id         (next-id donors)
+               :first-name first-name
+               :last-name  last-name
+               :blood-type blood-type
+               :donations  0}]
+    (when (valid-donor? donor-validations donor)
+      (conj (vec donors) donor))))
 
 (defn rows->donors
   "Skips invalid rows and repeated ids."
@@ -93,9 +97,6 @@
                 donor))
             donors))))
 
-(defn valid-file? [file]
-  (boolean (read-donors file)))
-
 (defn record-donation! [file id date]
   (when-let [donors (read-donors file)]
     (when-let [new-donors (record-donation donors id date)]
@@ -103,9 +104,7 @@
       new-donors)))
 
 (defn add-donor! [file first-name last-name blood-type]
-  (when (valid-file? file)
-    (let [donors (load-donors file)
-          new-donors (add-donor donors first-name last-name blood-type)]
-      (when (> (count new-donors) (count donors))
-        (csv/save-donors! file new-donors)
-        new-donors))))
+  (when-let [donors (read-donors file)]
+    (when-let [new-donors (add-donor donors first-name last-name blood-type)]
+      (csv/save-donors! file new-donors)
+      new-donors)))
