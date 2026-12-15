@@ -48,6 +48,11 @@
     (provided
       (slurp "donors.csv") => "1,Marko,Petrovic,A+,12\n2,Jelena,Nikolic,0-,3"))
 
+  (fact "read-donors does not mind a blank line"
+    (registry/read-donors "donors.csv") => [marko jelena]
+    (provided
+      (slurp "donors.csv") => "1,Marko,Petrovic,A+,12\n\n2,Jelena,Nikolic,0-,3"))
+
   (fact "read-donors gives nil when a row is bad"
     (registry/read-donors "donors.csv") => nil
     (provided
@@ -128,6 +133,11 @@
         (csv/save-donors! file donors)
         (registry/add-donor! file "Mila" "Savic" "X") => nil
         (registry/load-donors file) => donors))
+
+    (fact "add-donor! adds the first donor to an empty file"
+      (let [file (temp-file)]
+        (registry/add-donor! file "Mila" "Savic" "0+")
+        (registry/load-donors file) => [(assoc mila :id 1)]))
 
     (fact "add-donor! does not touch a file with bad rows"
       (let [file (temp-file)]

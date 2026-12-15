@@ -22,7 +22,9 @@
   ((get conversions k) v))
 
 (defn parse [text]
-  (map #(str/split % #",") (str/split-lines text)))
+  (->> (str/split-lines text)
+       (remove str/blank?)
+       (map #(str/split % #","))))
 
 (defn row->donor [row]
   (reduce (fn [donor [k v]] (assoc donor k (convert k v)))
