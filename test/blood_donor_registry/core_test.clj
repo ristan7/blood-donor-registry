@@ -32,6 +32,24 @@
         "3 Stefan Jovanovic B+ 27 Srebrna značka"
         "4 Ana Ilic AB+ 51 Zlatna značka"]))
 
+(fact "run warns about bad rows it did not show"
+  (let [file (temp-file)]
+    (spit file (str "1,Marko,Petrovic,A+,12\n"
+                    "5,Mila,Savic,a+,7\n"
+                    "2,Jelena,Nikolic,0-,3\n"
+                    "7,Nina"))
+    (str/split-lines (with-out-str (core/run file [])))
+    => ["1 Marko Petrovic A+ 12 Zahvalnica"
+        "2 Jelena Nikolic 0- 3"
+        "Upozorenje: neispravni redovi u fajlu nisu prikazani (2)"]))
+
+(fact "run reads the file only once"
+  (let [file (temp-file)]
+    (str/split-lines (with-out-str (core/run file [])))
+    => ["2 Jelena Nikolic 0- 3"]
+    (provided
+      (slurp file) => "2,Jelena,Nikolic,0-,3" :times 1)))
+
 (fact "donate records a donation for the id"
   (core/run "donors.csv" ["donate" "2"]) => nil
   (provided

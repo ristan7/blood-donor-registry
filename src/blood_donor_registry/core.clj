@@ -27,6 +27,15 @@
   (doseq [donor donors]
     (println (donor->line donor))))
 
+(defn list-donors [file]
+  (let [rows (registry/read-rows file)
+        donors (registry/rows->donors rows)
+        skipped (- (count rows) (count donors))]
+    (print-donors donors)
+    (when (pos? skipped)
+      (println (str "Upozorenje: neispravni redovi u fajlu nisu prikazani ("
+                    skipped ")")))))
+
 (defn print-donation [donor]
   (println "Upisana donacija za"
            (:first-name donor)
@@ -94,7 +103,7 @@
             (if blood-type
               (register! file first-name last-name blood-type)
               (println "Upotreba: lein run add <ime> <prezime> <krvna-grupa>")))
-    (print-donors (registry/load-donors file))))
+    (list-donors file)))
 
 (defn -main [& args]
   (run donors-file args))

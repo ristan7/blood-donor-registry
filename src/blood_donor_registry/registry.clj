@@ -59,13 +59,16 @@
   [rows]
   (reduce append [] (map csv/row->donor rows)))
 
+(defn read-rows [file]
+  (csv/parse (slurp file)))
+
 (defn load-donors [file]
-  (rows->donors (csv/parse (slurp file))))
+  (rows->donors (read-rows file)))
 
 (defn read-donors
   "Nil when the file has bad rows."
   [file]
-  (let [rows (csv/parse (slurp file))
+  (let [rows (read-rows file)
         donors (rows->donors rows)]
     (when (= (count rows) (count donors))
       donors)))
