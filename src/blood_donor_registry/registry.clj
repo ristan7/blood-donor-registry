@@ -9,15 +9,19 @@
 (defn non-blank-string? [s]
   (and (string? s) (not (str/blank? s))))
 
-(defn optional-date? [x]
-  (or (nil? x) (instance? Date x)))
+(defn not-future? [^Date date]
+  (not (.after date (dates/today))))
+
+(defn optional-past-date? [x]
+  (or (nil? x)
+      (and (instance? Date x) (not-future? x))))
 
 (def donor-validations {:id            pos-int?
                         :first-name    non-blank-string?
                         :last-name     non-blank-string?
                         :blood-type    blood-types
                         :donations     nat-int?
-                        :last-donation optional-date?})
+                        :last-donation optional-past-date?})
 
 (defn invalid-keys [validations donor]
   (map first (remove (fn [[k valid?]] (valid? (get donor k)))
