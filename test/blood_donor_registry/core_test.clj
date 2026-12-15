@@ -97,7 +97,16 @@
     (with-out-str (core/donate! file 2))
     (let [jelena (registry/find-donor (registry/load-donors file) 2)]
       (dates/format-date (:last-donation jelena))
-      => (dates/format-date (java.util.Date.)))))
+      => (dates/format-date (dates/today)))))
+
+(fact "donate! uses the Belgrade day after midnight"
+  (let [file (temp-file)]
+    (csv/save-donors! file donors)
+    (do (with-out-str (core/donate! file 2))
+        (:last-donation (registry/find-donor (registry/load-donors file) 2)))
+    => #inst "2026-12-16"
+    (provided
+      (dates/now) => #inst "2026-12-15T23:30:00Z")))
 
 (fact "donate! reads the file only once"
   (let [file (temp-file)]
@@ -108,7 +117,7 @@
 
 (fact "donate! does not record a donation that is too early"
   (let [file (temp-file)
-        today (java.util.Date.)]
+        today (dates/today)]
     (csv/save-donors! file [(assoc jelena :last-donation today)])
     (str/split-lines (with-out-str (core/donate! file 2)))
     => [(str "Donacija nije upisana, Jelena Nikolic može ponovo "

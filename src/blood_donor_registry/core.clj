@@ -3,7 +3,6 @@
             [blood-donor-registry.registry :as registry]
             [blood-donor-registry.rewards :as rewards]
             [clojure.string :as str])
-  (:import [java.util Date])
   (:gen-class))
 
 (def donors-file "resources/donors.csv")
@@ -58,7 +57,7 @@
     (println "Fajl ima neispravne redove, donacija nije upisana")))
 
 (defn donate! [file id]
-  (if-let [donors (registry/record-donation! file id (Date.))]
+  (if-let [donors (registry/record-donation! file id (dates/today))]
     (print-donation (registry/find-donor donors id))
     (print-refusal file id)))
 

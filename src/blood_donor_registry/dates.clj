@@ -17,6 +17,19 @@
       (when (= s (format-date date))
         date))))
 
+(def ^SimpleDateFormat belgrade-format
+  (doto (SimpleDateFormat. "yyyy-MM-dd")
+    (.setTimeZone (TimeZone/getTimeZone "Europe/Belgrade"))))
+
+(defn belgrade-day [^Date instant]
+  (parse-date (.format belgrade-format instant)))
+
+(defn now []
+  (Date.))
+
+(defn today []
+  (belgrade-day (now)))
+
 (def days-between-donations 90)
 
 (def day-millis (* 24 60 60 1000))
