@@ -1,6 +1,6 @@
 (ns blood-donor-registry.dates-test
   (:require [blood-donor-registry.dates :as dates]
-            [midje.sweet :refer [=> fact facts]]))
+            [midje.sweet :refer [=> fact facts provided]]))
 
 (facts "about donation dates"
   (fact "parse-date turns text into a date"
