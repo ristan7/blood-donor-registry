@@ -32,6 +32,43 @@
         "3 Stefan Jovanovic B+ 27 Srebrna značka"
         "4 Ana Ilic AB+ 51 Zlatna značka"]))
 
+(fact "run warns about bad rows it did not show"
+  (let [file (temp-file)]
+    (spit file (str "1,Marko,Petrovic,A+,12\n"
+                    "5,Mila,Savic,a+,7\n"
+                    "2,Jelena,Nikolic,0-,3\n"
+                    "7,Nina"))
+    (str/split-lines (with-out-str (core/run file [])))
+    => ["1 Marko Petrovic A+ 12 Zahvalnica"
+        "2 Jelena Nikolic 0- 3"
+        "Upozorenje: neispravni redovi u fajlu nisu prikazani (2)"]))
+
+(fact "run reads the file only once"
+  (let [file (temp-file)]
+    (str/split-lines (with-out-str (core/run file [])))
+    => ["2 Jelena Nikolic 0- 3"]
+    (provided
+      (slurp file) => "2,Jelena,Nikolic,0-,3" :times 1)))
+
+(fact "run says when the command is unknown"
+  (let [file (temp-file)]
+    (csv/save-donors! file donors)
+    (str/split-lines (with-out-str (core/run file ["dnoate" "3"])))
+    => ["Nepoznata komanda: dnoate"
+        "Komande:"
+        "  lein run"
+        "  lein run donate <id>"
+        "  lein run add <ime> <prezime> <krvna-grupa>"
+        "  lein run help"]))
+
+(fact "help shows every command"
+  (str/split-lines (with-out-str (core/run "donors.csv" ["help"])))
+  => ["Komande:"
+      "  lein run"
+      "  lein run donate <id>"
+      "  lein run add <ime> <prezime> <krvna-grupa>"
+      "  lein run help"])
+
 (fact "donate records a donation for the id"
   (core/run "donors.csv" ["donate" "2"]) => nil
   (provided
@@ -60,11 +97,27 @@
     (with-out-str (core/donate! file 2))
     (let [jelena (registry/find-donor (registry/load-donors file) 2)]
       (dates/format-date (:last-donation jelena))
-      => (dates/format-date (java.util.Date.)))))
+      => (dates/format-date (dates/today)))))
+
+(fact "donate! uses the Belgrade day after midnight"
+  (let [file (temp-file)]
+    (csv/save-donors! file donors)
+    (do (with-out-str (core/donate! file 2))
+        (:last-donation (registry/find-donor (registry/load-donors file) 2)))
+    => #inst "2026-12-16"
+    (provided
+      (dates/now) => #inst "2026-12-15T23:30:00Z")))
+
+(fact "donate! reads the file only once"
+  (let [file (temp-file)]
+    (str/split-lines (with-out-str (core/donate! file 2)))
+    => ["Upisana donacija za Jelena Nikolic - ukupno 4"]
+    (provided
+      (slurp file) => "2,Jelena,Nikolic,0-,3" :times 1)))
 
 (fact "donate! does not record a donation that is too early"
   (let [file (temp-file)
-        today (java.util.Date.)]
+        today (dates/today)]
     (csv/save-donors! file [(assoc jelena :last-donation today)])
     (str/split-lines (with-out-str (core/donate! file 2)))
     => [(str "Donacija nije upisana, Jelena Nikolic može ponovo "
@@ -95,11 +148,32 @@
     (str/split-lines (with-out-str (core/register! file "Mila" "Savic" "0+")))
     => ["Upisan novi donor: Mila Savic, ID 5"]))
 
+(fact "register! reads the file only once"
+  (let [file (temp-file)]
+    (str/split-lines (with-out-str (core/register! file "Mila" "Savic" "0+")))
+    => ["Upisan novi donor: Mila Savic, ID 3"]
+    (provided
+      (slurp file) => "1,Marko,Petrovic,A+,12\n2,Jelena,Nikolic,0-,3"
+      :times 1)))
+
 (fact "register! says when the donor is not added"
   (let [file (temp-file)]
     (csv/save-donors! file donors)
     (str/split-lines (with-out-str (core/register! file "Mila" "Savic" "X")))
-    => ["Donor nije upisan, proverite ime i krvnu grupu"]))
+    => ["Donor nije upisan: nepoznata krvna grupa X"]))
+
+(fact "register! says every problem with the new donor"
+  (let [file (temp-file)]
+    (csv/save-donors! file donors)
+    (str/split-lines (with-out-str (core/register! file "" " " "X")))
+    => [(str "Donor nije upisan: ime je prazno, prezime je prazno, "
+             "nepoznata krvna grupa X")]))
+
+(fact "problem-text explains each wrong key"
+  (core/problem-text marko :first-name) => "ime je prazno"
+  (core/problem-text marko :last-name) => "prezime je prazno"
+  (core/problem-text marko :blood-type) => "nepoznata krvna grupa A+"
+  (core/problem-text marko :id) => "neispravan podatak id")
 
 (fact "register! warns when the file has bad rows"
   (let [file (temp-file)]

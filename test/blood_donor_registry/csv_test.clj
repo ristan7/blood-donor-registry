@@ -12,6 +12,10 @@
   (fact "parse splits text into rows of columns"
     (csv/parse "1,Marko\n2,Jelena") => [["1" "Marko"] ["2" "Jelena"]])
 
+  (fact "parse skips blank lines"
+    (csv/parse "1,Marko\n\n   \n2,Jelena") => [["1" "Marko"] ["2" "Jelena"]]
+    (csv/parse "") => empty?)
+
   (fact "row->donor builds a donor map"
     (csv/row->donor ["1" "Marko" "Petrovic" "A+" "12"]) => marko)
 
