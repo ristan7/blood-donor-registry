@@ -50,6 +50,25 @@
     (provided
       (slurp file) => "2,Jelena,Nikolic,0-,3" :times 1)))
 
+(fact "run says when the command is unknown"
+  (let [file (temp-file)]
+    (csv/save-donors! file donors)
+    (str/split-lines (with-out-str (core/run file ["dnoate" "3"])))
+    => ["Nepoznata komanda: dnoate"
+        "Komande:"
+        "  lein run"
+        "  lein run donate <id>"
+        "  lein run add <ime> <prezime> <krvna-grupa>"
+        "  lein run help"]))
+
+(fact "help shows every command"
+  (str/split-lines (with-out-str (core/run "donors.csv" ["help"])))
+  => ["Komande:"
+      "  lein run"
+      "  lein run donate <id>"
+      "  lein run add <ime> <prezime> <krvna-grupa>"
+      "  lein run help"])
+
 (fact "donate records a donation for the id"
   (core/run "donors.csv" ["donate" "2"]) => nil
   (provided

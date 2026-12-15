@@ -94,8 +94,17 @@
   (when s
     (parse-long s)))
 
+(defn print-help []
+  (println "Komande:")
+  (println "  lein run")
+  (println "  lein run donate <id>")
+  (println "  lein run add <ime> <prezime> <krvna-grupa>")
+  (println "  lein run help"))
+
 (defn run [file args]
   (case (first args)
+    nil (list-donors file)
+    "help" (print-help)
     "donate" (if-let [id (parse-id (second args))]
                (donate! file id)
                (println "Upotreba: lein run donate <id>"))
@@ -103,7 +112,8 @@
             (if blood-type
               (register! file first-name last-name blood-type)
               (println "Upotreba: lein run add <ime> <prezime> <krvna-grupa>")))
-    (list-donors file)))
+    (do (println "Nepoznata komanda:" (first args))
+        (print-help))))
 
 (defn -main [& args]
   (run donors-file args))
