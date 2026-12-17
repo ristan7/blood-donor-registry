@@ -13,6 +13,8 @@
              :kondo {:dependencies [[clj-kondo "2026.12.01"]]}
              :uberjar {:aot :all
                        :jvm-opts ["-Dclojure.compiler.direct-linking=true"]}}
-  :cloverage {:runner :midje}
+  :cloverage {:runner :midje
+              :fail-threshold 95}
   :aliases {"lint" ["with-profile" "+kondo" "run" "-m" "clj-kondo.main"
-                    "--lint" "src" "test"]})
+                    "--lint" "src" "test"]
+            "verify" ["do" ["lint"] ["midje"] ["cloverage"]]})
