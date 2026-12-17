@@ -8,6 +8,13 @@
   :target-path "target/%s"
   :jvm-opts ["-Dstdout.encoding=UTF-8"]
   :profiles {:dev {:dependencies [[midje "1.10.10"]]
-                   :plugins [[lein-midje "3.2.2"]]}
+                   :plugins [[lein-cloverage "1.2.4"]
+                             [lein-midje "3.2.2"]]}
+             :kondo {:dependencies [[clj-kondo "2026.12.01"]]}
              :uberjar {:aot :all
-                       :jvm-opts ["-Dclojure.compiler.direct-linking=true"]}})
+                       :jvm-opts ["-Dclojure.compiler.direct-linking=true"]}}
+  :cloverage {:runner :midje
+              :fail-threshold 95}
+  :aliases {"lint" ["with-profile" "+kondo" "run" "-m" "clj-kondo.main"
+                    "--lint" "src" "test"]
+            "verify" ["do" ["lint"] ["midje"] ["cloverage"]]})

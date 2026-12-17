@@ -6,7 +6,11 @@
             [blood-donor-registry.test-data :refer [donors jelena marko
                                                     temp-file]]
             [clojure.string :as str]
-            [midje.sweet :refer [=> fact facts provided]]))
+            [midje.sweet :refer [=> fact provided]]))
+
+(defn donated-on [file id]
+  (with-out-str (core/donate! file id))
+  (:last-donation (registry/find-donor (registry/load-donors file) id)))
 
 (fact "main runs with the donors file"
   (core/-main "donate" "2") => nil
@@ -102,9 +106,7 @@
 (fact "donate! uses the Belgrade day after midnight"
   (let [file (temp-file)]
     (csv/save-donors! file donors)
-    (do (with-out-str (core/donate! file 2))
-        (:last-donation (registry/find-donor (registry/load-donors file) 2)))
-    => #inst "2026-12-16"
+    (donated-on file 2) => #inst "2026-12-16"
     (provided
       (dates/now) => #inst "2026-12-15T23:30:00Z")))
 

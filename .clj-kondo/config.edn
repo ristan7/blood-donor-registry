@@ -1,0 +1,5 @@
+{:lint-as {midje.sweet/fact clojure.core/comment
+           midje.sweet/facts clojure.core/comment}
+ :linters {:unresolved-var {:exclude [midje.sweet]}}
+ :ns-groups [{:pattern ".*-test$" :name tests}]
+ :config-in-ns {tests {:linters {:unused-value {:level :off}}}}}
