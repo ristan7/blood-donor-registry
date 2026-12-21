@@ -6,19 +6,25 @@
 
 (def blood-types #{"0+" "0-" "A+" "A-" "B+" "B-" "AB+" "AB-"})
 
+(def genders #{"M" "Z"})
+
 (defn non-blank-string? [s]
   (and (string? s) (not (str/blank? s))))
 
 (defn not-future? [^Date date]
   (not (.after date (dates/today))))
 
+(defn past-date? [x]
+  (and (instance? Date x) (not-future? x)))
+
 (defn optional-past-date? [x]
-  (or (nil? x)
-      (and (instance? Date x) (not-future? x))))
+  (or (nil? x) (past-date? x)))
 
 (def donor-validations {:id            pos-int?
                         :first-name    non-blank-string?
                         :last-name     non-blank-string?
+                        :gender        genders
+                        :birth-date    past-date?
                         :blood-type    blood-types
                         :donations     nat-int?
                         :last-donation optional-past-date?})
@@ -44,17 +50,22 @@
 (defn next-id [donors]
   (inc (reduce max 0 (map :id donors))))
 
-(defn new-donor [donors first-name last-name blood-type]
-  {:id         (next-id donors)
-   :first-name first-name
-   :last-name  last-name
-   :blood-type blood-type
-   :donations  0})
+(defn clean-fields [fields]
+  (-> fields
+      (update-in [:first-name] str/trim)
+      (update-in [:last-name] str/trim)
+      (update-in [:gender] str/upper-case)
+      (update-in [:blood-type] str/upper-case)))
+
+(defn new-donor [donors fields]
+  (merge {:id        (next-id donors)
+          :donations 0}
+         (clean-fields fields)))
 
 (defn add-donor
   "Nil when the new donor is not valid."
-  [donors first-name last-name blood-type]
-  (let [donor (new-donor donors first-name last-name blood-type)]
+  [donors fields]
+  (let [donor (new-donor donors fields)]
     (when (valid-donor? donor-validations donor)
       (conj (vec donors) donor))))
 
@@ -116,8 +127,8 @@
       (csv/save-donors! file new-donors)
       new-donors)))
 
-(defn add-donor! [file first-name last-name blood-type]
+(defn add-donor! [file fields]
   (when-let [donors (read-donors file)]
-    (when-let [new-donors (add-donor donors first-name last-name blood-type)]
+    (when-let [new-donors (add-donor donors fields)]
       (csv/save-donors! file new-donors)
       new-donors)))

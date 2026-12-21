@@ -9,11 +9,14 @@
   (or (dates/parse-date s) s))
 
 (def donor-keys
-  [:id :first-name :last-name :blood-type :donations :last-donation])
+  [:id :first-name :last-name :gender :birth-date :blood-type :donations
+   :last-donation])
 
 (def conversions {:id            parse-long
                   :first-name    identity
                   :last-name     identity
+                  :gender        identity
+                  :birth-date    convert-date
                   :blood-type    identity
                   :donations     parse-long
                   :last-donation convert-date})

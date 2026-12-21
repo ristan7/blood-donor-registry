@@ -1,5 +1,6 @@
 (ns blood-donor-registry.core
-  (:require [blood-donor-registry.dates :as dates]
+  (:require [blood-donor-registry.csv :as csv]
+            [blood-donor-registry.dates :as dates]
             [blood-donor-registry.registry :as registry]
             [blood-donor-registry.rewards :as rewards]
             [clojure.string :as str])
@@ -17,6 +18,7 @@
   (str/join " " (remove nil? [(:id donor)
                               (:first-name donor)
                               (:last-name donor)
+                              (:gender donor)
                               (:blood-type donor)
                               (:donations donor)
                               (:reward (rewards/reward-for (:donations donor)))
@@ -70,6 +72,8 @@
   (case k
     :first-name "ime je prazno"
     :last-name "prezime je prazno"
+    :gender (str "pol mora biti M ili Z, a ne " (:gender donor))
+    :birth-date "datum rođenja mora biti GGGG-MM-DD i ne u budućnosti"
     :blood-type (str "nepoznata krvna grupa " (:blood-type donor))
     (str "neispravan podatak " (name k))))
 
@@ -78,26 +82,35 @@
     (println (str "Donor nije upisan: "
                   (str/join ", " (map #(problem-text donor %) problems))))))
 
-(defn print-not-added [file first-name last-name blood-type]
+(defn print-not-added [file fields]
   (if-let [donors (registry/read-donors file)]
-    (print-problems
-     (registry/new-donor donors first-name last-name blood-type))
+    (print-problems (registry/new-donor donors fields))
     (println "Fajl ima neispravne redove, donor nije upisan")))
 
-(defn register! [file first-name last-name blood-type]
-  (if-let [donors (registry/add-donor! file first-name last-name blood-type)]
+(defn register! [file fields]
+  (if-let [donors (registry/add-donor! file fields)]
     (print-new-donor (last donors))
-    (print-not-added file first-name last-name blood-type)))
+    (print-not-added file fields)))
+
+(defn args->fields [[first-name last-name gender birth-date blood-type]]
+  {:first-name first-name
+   :last-name  last-name
+   :gender     gender
+   :birth-date (csv/convert-date birth-date)
+   :blood-type blood-type})
 
 (defn parse-id [s]
   (when s
     (parse-long s)))
 
+(def add-usage
+  "lein run add <ime> <prezime> <pol M/Z> <rođen GGGG-MM-DD> <krvna-grupa>")
+
 (defn print-help []
   (println "Komande:")
   (println "  lein run")
   (println "  lein run donate <id>")
-  (println "  lein run add <ime> <prezime> <krvna-grupa>")
+  (println (str "  " add-usage))
   (println "  lein run help"))
 
 (defn run [file args]
@@ -107,10 +120,9 @@
     "donate" (if-let [id (parse-id (second args))]
                (donate! file id)
                (println "Upotreba: lein run donate <id>"))
-    "add" (let [[_ first-name last-name blood-type] args]
-            (if blood-type
-              (register! file first-name last-name blood-type)
-              (println "Upotreba: lein run add <ime> <prezime> <krvna-grupa>")))
+    "add" (if (= 6 (count args))
+            (register! file (args->fields (rest args)))
+            (println "Upotreba:" add-usage))
     (do (println "Nepoznata komanda:" (first args))
         (print-help))))
 
