@@ -155,6 +155,18 @@
       (registry/find-person donors (assoc marko :birth-date #inst "1991-01-01"))
       => nil)
 
+    (fact "new-donor cleans the phone and email"
+      (let [donor (registry/new-donor donors
+                                      (assoc mila-fields
+                                             :phone "064 123-4567"
+                                             :email " Mila@Example.com "))]
+        (:phone donor) => "+381641234567"
+        (:email donor) => "mila@example.com"))
+
+    (fact "add-donor gives nil for a bad phone or email"
+      (registry/add-donor donors (assoc mila-fields :phone "123")) => nil
+      (registry/add-donor donors (assoc mila-fields :email "mila@")) => nil)
+
     (fact "add-donor gives nil for a person already in the registry"
       (registry/add-donor donors (assoc (dissoc marko :id :donations)
                                         :first-name " marko"
@@ -295,6 +307,63 @@
         (spit file (rows (str marko-row ",abc") jelena-row))
         (registry/record-donation! file 2 today) => nil
         (slurp file) => (rows (str marko-row ",abc") jelena-row)))))
+
+(facts "about contacts"
+  (fact "clean-phone writes every number the same way"
+    (registry/clean-phone "064/123-4567") => "+381641234567"
+    (registry/clean-phone "064 123 45 67") => "+381641234567"
+    (registry/clean-phone "00381641234567") => "+381641234567"
+    (registry/clean-phone "+381 11 1234567") => "+381111234567"
+    (registry/clean-phone nil) => nil)
+
+  (fact "phone? wants a Serbian number"
+    (registry/phone? "+381641234567") => true
+    (registry/phone? "+38164123456") => true
+    (registry/phone? "+3816412") => false
+    (registry/phone? "0641234567") => false
+    (registry/phone? "+381abc12345") => false)
+
+  (fact "email? wants a name, @ and a domain"
+    (registry/email? "mila@example.com") => true
+    (registry/email? "mila@") => false
+    (registry/email? "mila example.com") => false
+    (registry/email? "mila@example") => false
+    (registry/email? "mi,la@example.com") => false)
+
+  (fact "phone and email are optional"
+    (valid? marko) => true
+    (valid? (assoc marko :phone "+381641234567" :email "m@example.com"))
+    => true
+    (valid? (assoc marko :phone "064")) => false
+    (valid? (assoc marko :email "abc")) => false)
+
+  (fact "contact-key tells email from phone"
+    (registry/contact-key "mila@example.com") => :email
+    (registry/contact-key "0641234567") => :phone)
+
+  (fact "set-contact saves a clean phone or email"
+    (registry/set-contact donors 1 "064 123 4567")
+    => [(assoc marko :phone "+381641234567") jelena stefan ana]
+    (registry/set-contact donors 2 "Jelena@Example.com")
+    => [marko (assoc jelena :email "jelena@example.com") stefan ana])
+
+  (fact "set-contact gives nil for an unknown id or a bad contact"
+    (registry/set-contact donors 99 "0641234567") => nil
+    (registry/set-contact donors 1 "064") => nil
+    (registry/set-contact donors 1 "marko@") => nil)
+
+  (fact "set-contact! saves the contact to the file"
+    (let [file (temp-file)]
+      (csv/save-donors! file donors)
+      (registry/set-contact! file 1 "0641234567")
+      (:phone (registry/find-donor (registry/load-donors file) 1))
+      => "+381641234567"))
+
+  (fact "set-contact! leaves the file as it was for a bad contact"
+    (let [file (temp-file)]
+      (csv/save-donors! file donors)
+      (registry/set-contact! file 1 "064") => nil
+      (registry/load-donors file) => donors)))
 
 (facts "about when a donor can donate"
   (fact "a donor without a date can donate"

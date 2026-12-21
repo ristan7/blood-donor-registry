@@ -24,24 +24,34 @@
   (fact "row->donor reads the last donation date"
     (csv/row->donor
      ["1" "Marko" "Petrovic" "M" "1990-05-14" "A+" "12" "2026-01-01"])
-    => (assoc marko :last-donation #inst "2026-01-01")))
+    => (assoc marko :last-donation #inst "2026-01-01"))
+
+  (fact "row->donor reads the phone and email and leaves out empty fields"
+    (csv/row->donor ["1" "Marko" "Petrovic" "M" "1990-05-14" "A+" "12" ""
+                     "+381641234567" "marko@example.com"])
+    => (assoc marko :phone "+381641234567" :email "marko@example.com")))
 
 (facts "about writing CSV"
-  (fact "one donor becomes one CSV line, empty date at the end"
-    (csv/donor->csv-row marko) => "1,Marko,Petrovic,M,1990-05-14,A+,12,")
+  (fact "one donor becomes one CSV line, empty fields at the end"
+    (csv/donor->csv-row marko) => "1,Marko,Petrovic,M,1990-05-14,A+,12,,,")
 
   (fact "the last donation date is written as text"
     (csv/donor->csv-row (assoc marko :last-donation #inst "2026-01-01"))
-    => "1,Marko,Petrovic,M,1990-05-14,A+,12,2026-01-01")
+    => "1,Marko,Petrovic,M,1990-05-14,A+,12,2026-01-01,,")
+
+  (fact "phone and email are the last two columns"
+    (csv/donor->csv-row (assoc marko :email "marko@example.com"))
+    => "1,Marko,Petrovic,M,1990-05-14,A+,12,,,marko@example.com")
 
   (fact "donors->csv is the inverse of parsing"
-    (->> [marko jelena]
+    (->> [(assoc marko :phone "+381641234567") jelena]
          csv/donors->csv
          csv/parse
-         (map csv/row->donor)) => [marko jelena])
+         (map csv/row->donor)) => [(assoc marko :phone "+381641234567")
+                                   jelena])
 
   (fact "save-donors! writes donors as CSV to the file"
-    (let [text (rows (str marko-row ",") (str jelena-row ","))]
+    (let [text (rows (str marko-row ",,,") (str jelena-row ",,,"))]
       (csv/save-donors! "out.csv" [marko jelena]) => nil
       (provided
         (spit "out.csv" text) => nil))))

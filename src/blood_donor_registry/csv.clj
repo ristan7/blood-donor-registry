@@ -10,7 +10,7 @@
 
 (def donor-keys
   [:id :first-name :last-name :gender :birth-date :blood-type :donations
-   :last-donation])
+   :last-donation :phone :email])
 
 (def conversions {:id            parse-long
                   :first-name    identity
@@ -19,7 +19,9 @@
                   :birth-date    convert-date
                   :blood-type    identity
                   :donations     parse-long
-                  :last-donation convert-date})
+                  :last-donation convert-date
+                  :phone         identity
+                  :email         identity})
 
 (defn convert [k v]
   ((get conversions k) v))
@@ -29,8 +31,13 @@
        (remove str/blank?)
        (map #(str/split % #","))))
 
-(defn row->donor [row]
-  (reduce (fn [donor [k v]] (assoc donor k (convert k v)))
+(defn row->donor
+  "Leaves out empty fields."
+  [row]
+  (reduce (fn [donor [k v]]
+            (if (str/blank? v)
+              donor
+              (assoc donor k (convert k v))))
           {}
           (map vector donor-keys row)))
 

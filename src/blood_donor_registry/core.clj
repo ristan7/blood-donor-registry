@@ -85,12 +85,13 @@
     :gender (str "pol mora biti M ili Z, a ne " (:gender donor))
     :birth-date "datum rođenja mora biti GGGG-MM-DD i ne u budućnosti"
     :blood-type (str "nepoznata krvna grupa " (:blood-type donor))
+    :phone (str "telefon nije ispravan: " (:phone donor))
+    :email (str "email nije ispravan: " (:email donor))
     (str "neispravan podatak " (name k))))
 
-(defn print-problems [donor]
+(defn problems-text [donor]
   (let [problems (registry/invalid-keys registry/donor-validations donor)]
-    (println (str "Donor nije upisan: "
-                  (str/join ", " (map #(problem-text donor %) problems))))))
+    (str/join ", " (map #(problem-text donor %) problems))))
 
 (defn print-already-added [donor]
   (println (str "Donor nije upisan, "
@@ -102,7 +103,7 @@
     (let [donor (registry/new-donor donors fields)]
       (if (registry/valid-donor? registry/donor-validations donor)
         (print-already-added (registry/find-person donors donor))
-        (print-problems donor)))
+        (println (str "Donor nije upisan: " (problems-text donor)))))
     (println "Fajl ima neispravne redove, donor nije upisan")))
 
 (defn register! [file fields]
@@ -110,37 +111,97 @@
     (print-new-donor (last donors))
     (print-not-added file fields)))
 
-(defn args->fields [[first-name last-name gender birth-date blood-type]]
-  {:first-name first-name
-   :last-name  last-name
-   :gender     gender
-   :birth-date (csv/convert-date birth-date)
-   :blood-type blood-type})
+(defn contact-label [k]
+  (if (= k :email)
+    "email"
+    "telefon"))
+
+(defn print-contact [donor k]
+  (println (str "Upisan " (contact-label k) " za "
+                (:first-name donor) " " (:last-name donor) ": "
+                (get donor k))))
+
+(defn print-contact-refusal [file id value]
+  (if-let [donors (registry/read-donors file)]
+    (if-let [donor (registry/find-donor donors id)]
+      (println (str "Kontakt nije upisan: "
+                    (problems-text (registry/with-contact donor value))))
+      (println "Ne postoji donor sa ID" id))
+    (println "Fajl ima neispravne redove, kontakt nije upisan")))
+
+(defn contact! [file id value]
+  (if-let [donors (registry/set-contact! file id value)]
+    (print-contact (registry/find-donor donors id) (registry/contact-key value))
+    (print-contact-refusal file id value)))
+
+(defn date-text [date]
+  (when date
+    (dates/format-date date)))
+
+(defn donor-details [donor]
+  [["ID" (:id donor)]
+   ["Ime i prezime" (str (:first-name donor) " " (:last-name donor))]
+   ["Pol" (:gender donor)]
+   ["Rođen" (date-text (:birth-date donor))]
+   ["Krvna grupa" (:blood-type donor)]
+   ["Broj donacija" (:donations donor)]
+   ["Nagrada" (:reward (rewards/reward-for (:donations donor)))]
+   ["Poslednja donacija" (date-text (:last-donation donor))]
+   ["Sledeća donacija od" (date-text (registry/next-donation-date donor))]
+   ["Telefon" (:phone donor)]
+   ["Email" (:email donor)]])
+
+(defn show [file id]
+  (if-let [donor (registry/find-donor (registry/load-donors file) id)]
+    (doseq [[label value] (donor-details donor)]
+      (println (str label ": " (or value "-"))))
+    (println "Ne postoji donor sa ID" id)))
+
+(defn args->fields
+  [[first-name last-name gender birth-date blood-type & contacts]]
+  (into {:first-name first-name
+         :last-name  last-name
+         :gender     gender
+         :birth-date (csv/convert-date birth-date)
+         :blood-type blood-type}
+        (map (fn [value] [(registry/contact-key value) value]) contacts)))
 
 (defn parse-id [s]
   (when s
     (parse-long s)))
 
 (def add-usage
-  "lein run add <ime> <prezime> <pol M/Z> <rođen GGGG-MM-DD> <krvna-grupa>")
+  (str "lein run add <ime> <prezime> <pol M/Z> <rođen GGGG-MM-DD> "
+       "<krvna-grupa> [telefon] [email]"))
+
+(def contact-usage "lein run contact <id> <telefon ili email>")
 
 (defn print-help []
   (println "Komande:")
   (println "  lein run")
+  (println "  lein run show <id>")
   (println "  lein run donate <id>")
   (println (str "  " add-usage))
+  (println (str "  " contact-usage))
   (println "  lein run help"))
 
 (defn run [file args]
   (case (first args)
     nil (list-donors file)
     "help" (print-help)
+    "show" (if-let [id (parse-id (second args))]
+             (show file id)
+             (println "Upotreba: lein run show <id>"))
     "donate" (if-let [id (parse-id (second args))]
                (donate! file id)
                (println "Upotreba: lein run donate <id>"))
-    "add" (if (= 6 (count args))
+    "add" (if (<= 6 (count args) 8)
             (register! file (args->fields (rest args)))
             (println "Upotreba:" add-usage))
+    "contact" (let [id (parse-id (second args))]
+                (if (and id (= 3 (count args)))
+                  (contact! file id (nth args 2))
+                  (println "Upotreba:" contact-usage)))
     (do (println "Nepoznata komanda:" (first args))
         (print-help))))
 
