@@ -14,6 +14,16 @@
   (with-out-str (core/donate! file id))
   (:last-donation (registry/find-donor (registry/load-donors file) id)))
 
+(def help-lines
+  ["Komande:"
+   "  lein run"
+   "  lein run show <id>"
+   "  lein run donate <id>"
+   (str "  lein run add <ime> <prezime> <pol M/Z> "
+        "<rođen GGGG-MM-DD> <krvna-grupa> [telefon] [email]")
+   "  lein run contact <id> <telefon ili email>"
+   "  lein run help"])
+
 (fact "main runs with the donors file"
   (core/-main "donate" "2") => nil
   (provided
@@ -60,22 +70,11 @@
   (let [file (temp-file)]
     (csv/save-donors! file donors)
     (str/split-lines (with-out-str (core/run file ["dnoate" "3"])))
-    => ["Nepoznata komanda: dnoate"
-        "Komande:"
-        "  lein run"
-        "  lein run donate <id>"
-        (str "  lein run add <ime> <prezime> <pol M/Z> "
-             "<rođen GGGG-MM-DD> <krvna-grupa>")
-        "  lein run help"]))
+    => (into ["Nepoznata komanda: dnoate"] help-lines)))
 
 (fact "help shows every command"
   (str/split-lines (with-out-str (core/run "donors.csv" ["help"])))
-  => ["Komande:"
-      "  lein run"
-      "  lein run donate <id>"
-      (str "  lein run add <ime> <prezime> <pol M/Z> "
-           "<rođen GGGG-MM-DD> <krvna-grupa>")
-      "  lein run help"])
+  => help-lines)
 
 (fact "donate records a donation for the id"
   (core/run "donors.csv" ["donate" "2"]) => nil
@@ -162,6 +161,34 @@
   (:birth-date (core/args->fields ["Mila" "Savic" "Z" "1.1.2000." "0+"]))
   => "1.1.2000.")
 
+(fact "args->fields takes a phone and an email at the end"
+  (core/args->fields ["Mila" "Savic" "Z" "2000-01-01" "0+"
+                      "mila@example.com" "0641234567"])
+  => (assoc mila-fields :phone "0641234567" :email "mila@example.com"))
+
+(fact "add command takes the phone and email too"
+  (let [fields (assoc mila-fields :phone "0641234567")]
+    (core/run "donors.csv" ["add" "Mila" "Savic" "Z" "2000-01-01" "0+"
+                            "0641234567"]) => nil
+    (provided
+      (core/register! "donors.csv" fields) => nil)))
+
+(fact "register! saves the phone and email"
+  (let [file (temp-file)]
+    (csv/save-donors! file donors)
+    (with-out-str (core/register! file (assoc mila-fields
+                                              :phone "064 123 4567")))
+    (:phone (registry/find-donor (registry/load-donors file) 5))
+    => "+381641234567"))
+
+(fact "register! explains a bad phone"
+  (let [file (temp-file)]
+    (csv/save-donors! file donors)
+    (str/split-lines (with-out-str (core/register!
+                                    file
+                                    (assoc mila-fields :phone "064"))))
+    => ["Donor nije upisan: telefon nije ispravan: +38164"]))
+
 (fact "register! says who was added"
   (let [file (temp-file)]
     (csv/save-donors! file donors)
@@ -204,6 +231,10 @@
   (core/problem-text marko :birth-date)
   => "datum rođenja mora biti GGGG-MM-DD i ne u budućnosti"
   (core/problem-text marko :blood-type) => "nepoznata krvna grupa A+"
+  (core/problem-text (assoc marko :phone "+38164") :phone)
+  => "telefon nije ispravan: +38164"
+  (core/problem-text (assoc marko :email "abc") :email)
+  => "email nije ispravan: abc"
   (core/problem-text marko :id) => "neispravan podatak id")
 
 (fact "register! says when the person is already in the registry"
@@ -223,7 +254,68 @@
 (fact "add without all data prints how to use it"
   (str/split-lines (with-out-str (core/run "donors.csv" ["add" "Mila"])))
   => [(str "Upotreba: lein run add <ime> <prezime> <pol M/Z> "
-           "<rođen GGGG-MM-DD> <krvna-grupa>")])
+           "<rođen GGGG-MM-DD> <krvna-grupa> [telefon] [email]")])
+
+(fact "contact command sets a contact for the id"
+  (core/run "donors.csv" ["contact" "1" "0641234567"]) => nil
+  (provided
+    (core/contact! "donors.csv" 1 "0641234567") => nil))
+
+(fact "contact without an id and a contact prints how to use it"
+  (str/split-lines (with-out-str (core/run "donors.csv" ["contact" "1"])))
+  => ["Upotreba: lein run contact <id> <telefon ili email>"]
+  (str/split-lines (with-out-str (core/run "donors.csv"
+                                           ["contact" "abc" "0641234567"])))
+  => ["Upotreba: lein run contact <id> <telefon ili email>"])
+
+(fact "contact! says what was saved"
+  (let [file (temp-file)]
+    (csv/save-donors! file donors)
+    (str/split-lines (with-out-str (core/contact! file 1 "064 123 4567")))
+    => ["Upisan telefon za Marko Petrovic: +381641234567"]
+    (str/split-lines (with-out-str (core/contact! file 1 "Marko@Example.com")))
+    => ["Upisan email za Marko Petrovic: marko@example.com"]))
+
+(fact "contact! says why the contact was not saved"
+  (let [file (temp-file)]
+    (csv/save-donors! file donors)
+    (str/split-lines (with-out-str (core/contact! file 1 "064")))
+    => ["Kontakt nije upisan: telefon nije ispravan: +38164"]
+    (str/split-lines (with-out-str (core/contact! file 99 "0641234567")))
+    => ["Ne postoji donor sa ID 99"]
+    (registry/load-donors file) => donors))
+
+(fact "contact! warns when the file has bad rows"
+  (let [file (temp-file)]
+    (spit file (rows marko-row bad-row))
+    (str/split-lines (with-out-str (core/contact! file 1 "0641234567")))
+    => ["Fajl ima neispravne redove, kontakt nije upisan"]))
+
+(fact "show prints everything about one donor"
+  (let [file (temp-file)]
+    (csv/save-donors! file [(assoc marko
+                                   :last-donation #inst "2026-10-15"
+                                   :phone "+381641234567")])
+    (str/split-lines (with-out-str (core/run file ["show" "1"])))
+    => ["ID: 1"
+        "Ime i prezime: Marko Petrovic"
+        "Pol: M"
+        "Rođen: 1990-05-14"
+        "Krvna grupa: A+"
+        "Broj donacija: 12"
+        "Nagrada: Zahvalnica"
+        "Poslednja donacija: 2026-10-15"
+        "Sledeća donacija od: 2027-01-15"
+        "Telefon: +381641234567"
+        "Email: -"]))
+
+(fact "show says when there is no donor or no id"
+  (let [file (temp-file)]
+    (csv/save-donors! file donors)
+    (str/split-lines (with-out-str (core/run file ["show" "99"])))
+    => ["Ne postoji donor sa ID 99"]
+    (str/split-lines (with-out-str (core/run file ["show"])))
+    => ["Upotreba: lein run show <id>"]))
 
 (fact "register! explains a bad birth date"
   (let [file (temp-file)]
