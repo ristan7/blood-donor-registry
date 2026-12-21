@@ -149,6 +149,23 @@
       (registry/add-donor donors (assoc mila-fields :gender "X")) => nil
       (registry/add-donor donors (dissoc mila-fields :birth-date)) => nil)
 
+    (fact "find-person finds the same name and birth date"
+      (registry/find-person donors (assoc marko :first-name "MARKO")) => marko
+      (registry/find-person donors mila) => nil
+      (registry/find-person donors (assoc marko :birth-date #inst "1991-01-01"))
+      => nil)
+
+    (fact "add-donor gives nil for a person already in the registry"
+      (registry/add-donor donors (assoc (dissoc marko :id :donations)
+                                        :first-name " marko"
+                                        :last-name "PETROVIC"))
+      => nil)
+
+    (fact "same name with another birth date is a new person"
+      (count (registry/add-donor donors (assoc (dissoc marko :id :donations)
+                                               :birth-date #inst "2001-02-03")))
+      => 5)
+
     (fact "new-donor cleans what the volunteer typed"
       (registry/new-donor donors (assoc mila-fields
                                         :first-name "  Mila "
@@ -239,6 +256,10 @@
     (fact "too early donation gives nil"
       (registry/record-donation [donated] 2 #inst "2026-12-15") => nil)
 
+    (fact "donation of a too young donor gives nil"
+      (let [young (assoc jelena :birth-date #inst "2010-01-01")]
+        (registry/record-donation [young] 2 today) => nil))
+
     (fact "recorded donation is saved to the file"
       (let [file (temp-file)]
         (csv/save-donors! file donors)
@@ -279,7 +300,34 @@
   (fact "a donor without a date can donate"
     (registry/donor-can-donate? jelena #inst "2026-03-01") => true)
 
-  (fact "donor-can-donate? looks at the last donation"
+  (fact "men wait 3 months and women 4"
+    (let [day #inst "2026-01-15"]
+      (registry/next-donation-date (assoc marko :last-donation day))
+      => #inst "2026-04-15"
+      (registry/next-donation-date (assoc jelena :last-donation day))
+      => #inst "2026-05-15"))
+
+  (fact "next-donation-date is nil without a donation"
+    (registry/next-donation-date jelena) => nil)
+
+  (fact "a woman can donate again after 4 months"
     (let [jelena (assoc jelena :last-donation #inst "2026-01-01")]
-      (registry/donor-can-donate? jelena #inst "2026-03-01") => false
-      (registry/donor-can-donate? jelena #inst "2026-04-01") => true)))
+      (registry/donor-can-donate? jelena #inst "2026-04-30") => false
+      (registry/donor-can-donate? jelena #inst "2026-05-01") => true))
+
+  (fact "a man can donate again after 3 months"
+    (let [marko (assoc marko :last-donation #inst "2026-01-01")]
+      (registry/donor-can-donate? marko #inst "2026-03-31") => false
+      (registry/donor-can-donate? marko #inst "2026-04-01") => true))
+
+  (fact "right-age? allows donors from 18 to 65"
+    (let [young (assoc jelena :birth-date #inst "2008-12-21")
+          old (assoc jelena :birth-date #inst "1960-12-21")]
+      (registry/right-age? young #inst "2026-12-20") => false
+      (registry/right-age? young #inst "2026-12-21") => true
+      (registry/right-age? old #inst "2026-12-20") => true
+      (registry/right-age? old #inst "2026-12-21") => false))
+
+  (fact "donor-can-donate? looks at the age"
+    (let [old (assoc jelena :birth-date #inst "1950-01-01")]
+      (registry/donor-can-donate? old #inst "2026-12-21") => false)))

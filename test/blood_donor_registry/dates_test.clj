@@ -32,11 +32,13 @@
   (fact "format-date turns a date into text"
     (dates/format-date #inst "2026-01-01") => "2026-01-01")
 
-  (fact "next donation is 90 days after the last one"
-    (dates/next-donation-date #inst "2026-01-01") => #inst "2026-04-01")
+  (fact "add-months moves the date by calendar months"
+    (dates/add-months #inst "2026-01-15" 3) => #inst "2026-04-15"
+    (dates/add-months #inst "2026-10-15" 4) => #inst "2027-02-15")
 
-  (fact "can-donate? is false when it is too soon"
-    (dates/can-donate? #inst "2026-01-01" #inst "2026-03-01") => false)
+  (fact "add-months stops at the last day of a short month"
+    (dates/add-months #inst "2026-11-30" 3) => #inst "2027-02-28")
 
-  (fact "can-donate? is true when enough time has passed"
-    (dates/can-donate? #inst "2026-01-01" #inst "2026-04-01") => true))
+  (fact "full-years counts only finished years"
+    (dates/full-years #inst "2008-12-21" #inst "2026-12-20") => 17
+    (dates/full-years #inst "2008-12-21" #inst "2026-12-21") => 18))

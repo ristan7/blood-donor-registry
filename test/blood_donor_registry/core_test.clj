@@ -25,7 +25,7 @@
 
 (fact "donor->line shows when the donor can give blood again"
   (core/donor->line (assoc jelena :last-donation #inst "2026-01-01"))
-  => "2 Jelena Nikolic Z 0- 3 (sledeća donacija od 2026-04-01)"
+  => "2 Jelena Nikolic Z 0- 3 (sledeća donacija od 2026-05-01)"
   (core/donor->line (assoc marko :last-donation #inst "2026-01-01"))
   => "1 Marko Petrovic M A+ 12 Zahvalnica (sledeća donacija od 2026-04-01)")
 
@@ -128,8 +128,17 @@
     (str/split-lines (with-out-str (core/donate! file 2)))
     => [(str "Donacija nije upisana, Jelena Nikolic može ponovo "
              "da daje krv od "
-             (dates/format-date (dates/next-donation-date today)))]
+             (dates/format-date (dates/add-months today 4)))]
     (:donations (first (registry/load-donors file))) => 3))
+
+(fact "donate! says when the donor is not the right age"
+  (let [file (temp-file)]
+    (csv/save-donors! file [(assoc jelena :birth-date #inst "1950-01-01")])
+    (str/split-lines (with-out-str (core/donate! file 2)))
+    => [(str "Donacija nije upisana, Jelena Nikolic ima 76 godina, "
+             "a krv daju osobe od 18 do 65 godina")]
+    (provided
+      (dates/now) => #inst "2026-12-21T10:00:00Z")))
 
 (fact "donate! says when there is no donor"
   (let [file (temp-file)]
@@ -196,6 +205,14 @@
   => "datum rođenja mora biti GGGG-MM-DD i ne u budućnosti"
   (core/problem-text marko :blood-type) => "nepoznata krvna grupa A+"
   (core/problem-text marko :id) => "neispravan podatak id")
+
+(fact "register! says when the person is already in the registry"
+  (let [file (temp-file)
+        fields (assoc (dissoc marko :id :donations) :first-name "marko")]
+    (csv/save-donors! file donors)
+    (str/split-lines (with-out-str (core/register! file fields)))
+    => ["Donor nije upisan, Marko Petrovic je već u registru pod ID 1"]
+    (registry/load-donors file) => donors))
 
 (fact "register! warns when the file has bad rows"
   (let [file (temp-file)]

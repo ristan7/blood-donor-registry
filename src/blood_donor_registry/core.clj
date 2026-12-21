@@ -9,10 +9,8 @@
 (def donors-file "resources/donors.csv")
 
 (defn next-donation-text [donor]
-  (when-let [last-donation (:last-donation donor)]
-    (str "(sledeća donacija od "
-         (dates/format-date (dates/next-donation-date last-donation))
-         ")")))
+  (when-let [next-date (registry/next-donation-date donor)]
+    (str "(sledeća donacija od " (dates/format-date next-date) ")")))
 
 (defn donor->line [donor]
   (str/join " " (remove nil? [(:id donor)
@@ -48,20 +46,32 @@
   (println (str "Donacija nije upisana, "
                 (:first-name donor) " " (:last-name donor)
                 " može ponovo da daje krv od "
-                (dates/format-date
-                 (dates/next-donation-date (:last-donation donor))))))
+                (dates/format-date (registry/next-donation-date donor)))))
 
-(defn print-refusal [file id]
+(defn print-wrong-age [donor today]
+  (println (str "Donacija nije upisana, "
+                (:first-name donor) " " (:last-name donor)
+                " ima " (registry/age donor today) " godina, "
+                "a krv daju osobe od " registry/min-age
+                " do " registry/max-age " godina")))
+
+(defn print-cannot-donate [donor today]
+  (if (registry/right-age? donor today)
+    (print-too-early donor)
+    (print-wrong-age donor today)))
+
+(defn print-refusal [file id today]
   (if-let [donors (registry/read-donors file)]
     (if-let [donor (registry/find-donor donors id)]
-      (print-too-early donor)
+      (print-cannot-donate donor today)
       (println "Ne postoji donor sa ID" id))
     (println "Fajl ima neispravne redove, donacija nije upisana")))
 
 (defn donate! [file id]
-  (if-let [donors (registry/record-donation! file id (dates/today))]
-    (print-donation (registry/find-donor donors id))
-    (print-refusal file id)))
+  (let [today (dates/today)]
+    (if-let [donors (registry/record-donation! file id today)]
+      (print-donation (registry/find-donor donors id))
+      (print-refusal file id today))))
 
 (defn print-new-donor [donor]
   (println (str "Upisan novi donor: "
@@ -82,9 +92,17 @@
     (println (str "Donor nije upisan: "
                   (str/join ", " (map #(problem-text donor %) problems))))))
 
+(defn print-already-added [donor]
+  (println (str "Donor nije upisan, "
+                (:first-name donor) " " (:last-name donor)
+                " je već u registru pod ID " (:id donor))))
+
 (defn print-not-added [file fields]
   (if-let [donors (registry/read-donors file)]
-    (print-problems (registry/new-donor donors fields))
+    (let [donor (registry/new-donor donors fields)]
+      (if (registry/valid-donor? registry/donor-validations donor)
+        (print-already-added (registry/find-person donors donor))
+        (print-problems donor)))
     (println "Fajl ima neispravne redove, donor nije upisan")))
 
 (defn register! [file fields]

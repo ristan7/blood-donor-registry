@@ -39,6 +39,16 @@
 (defn find-donor [donors id]
   (some #(when (= id (:id %)) %) donors))
 
+(defn same-person? [donor other]
+  (and (= (str/lower-case (:first-name donor))
+          (str/lower-case (:first-name other)))
+       (= (str/lower-case (:last-name donor))
+          (str/lower-case (:last-name other)))
+       (= (:birth-date donor) (:birth-date other))))
+
+(defn find-person [donors donor]
+  (some #(when (same-person? donor %) %) donors))
+
 (defn append
   "Ignores an invalid donor or a taken id."
   [donors donor]
@@ -63,10 +73,11 @@
          (clean-fields fields)))
 
 (defn add-donor
-  "Nil when the new donor is not valid."
+  "Nil for an invalid donor or one already in the registry."
   [donors fields]
   (let [donor (new-donor donors fields)]
-    (when (valid-donor? donor-validations donor)
+    (when (and (valid-donor? donor-validations donor)
+               (nil? (find-person donors donor)))
       (conj (vec donors) donor))))
 
 (defn rows->donors
@@ -100,10 +111,32 @@
 (defn total-donations [donors]
   (reduce + (map :donations donors)))
 
-(defn donor-can-donate? [donor today]
-  (let [last-donation (:last-donation donor)]
-    (or (nil? last-donation)
-        (dates/can-donate? last-donation today))))
+(def months-between-donations {"M" 3
+                               "Z" 4})
+
+(def min-age 18)
+
+(def max-age 65)
+
+(defn next-donation-date [donor]
+  (when-let [last-donation (:last-donation donor)]
+    (dates/add-months last-donation
+                      (get months-between-donations (:gender donor)))))
+
+(defn waited-enough? [donor ^Date date]
+  (let [next-date (next-donation-date donor)]
+    (or (nil? next-date)
+        (not (.before date next-date)))))
+
+(defn age [donor date]
+  (dates/full-years (:birth-date donor) date))
+
+(defn right-age? [donor date]
+  (<= min-age (age donor date) max-age))
+
+(defn donor-can-donate? [donor date]
+  (and (right-age? donor date)
+       (waited-enough? donor date)))
 
 (defn add-donation [donor date]
   (-> donor
