@@ -1,6 +1,7 @@
 (ns blood-donor-registry.csv-test
   (:require [blood-donor-registry.csv :as csv]
-            [blood-donor-registry.test-data :refer [jelena marko]]
+            [blood-donor-registry.test-data :refer [jelena jelena-row marko
+                                                    marko-row rows]]
             [midje.sweet :refer [=> fact facts provided]]))
 
 (facts "about reading CSV"
@@ -17,19 +18,21 @@
     (csv/parse "") => empty?)
 
   (fact "row->donor builds a donor map"
-    (csv/row->donor ["1" "Marko" "Petrovic" "A+" "12"]) => marko)
+    (csv/row->donor ["1" "Marko" "Petrovic" "M" "1990-05-14" "A+" "12"])
+    => marko)
 
   (fact "row->donor reads the last donation date"
-    (csv/row->donor ["1" "Marko" "Petrovic" "A+" "12" "2026-01-01"])
+    (csv/row->donor
+     ["1" "Marko" "Petrovic" "M" "1990-05-14" "A+" "12" "2026-01-01"])
     => (assoc marko :last-donation #inst "2026-01-01")))
 
 (facts "about writing CSV"
   (fact "one donor becomes one CSV line, empty date at the end"
-    (csv/donor->csv-row marko) => "1,Marko,Petrovic,A+,12,")
+    (csv/donor->csv-row marko) => "1,Marko,Petrovic,M,1990-05-14,A+,12,")
 
   (fact "the last donation date is written as text"
     (csv/donor->csv-row (assoc marko :last-donation #inst "2026-01-01"))
-    => "1,Marko,Petrovic,A+,12,2026-01-01")
+    => "1,Marko,Petrovic,M,1990-05-14,A+,12,2026-01-01")
 
   (fact "donors->csv is the inverse of parsing"
     (->> [marko jelena]
@@ -38,7 +41,7 @@
          (map csv/row->donor)) => [marko jelena])
 
   (fact "save-donors! writes donors as CSV to the file"
-    (csv/save-donors! "out.csv" [marko jelena]) => nil
-    (provided
-      (spit "out.csv" "1,Marko,Petrovic,A+,12,\n2,Jelena,Nikolic,0-,3,")
-      => nil)))
+    (let [text (rows (str marko-row ",") (str jelena-row ","))]
+      (csv/save-donors! "out.csv" [marko jelena]) => nil
+      (provided
+        (spit "out.csv" text) => nil))))

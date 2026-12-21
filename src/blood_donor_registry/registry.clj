@@ -6,19 +6,25 @@
 
 (def blood-types #{"0+" "0-" "A+" "A-" "B+" "B-" "AB+" "AB-"})
 
+(def genders #{"M" "Z"})
+
 (defn non-blank-string? [s]
   (and (string? s) (not (str/blank? s))))
 
 (defn not-future? [^Date date]
   (not (.after date (dates/today))))
 
+(defn past-date? [x]
+  (and (instance? Date x) (not-future? x)))
+
 (defn optional-past-date? [x]
-  (or (nil? x)
-      (and (instance? Date x) (not-future? x))))
+  (or (nil? x) (past-date? x)))
 
 (def donor-validations {:id            pos-int?
                         :first-name    non-blank-string?
                         :last-name     non-blank-string?
+                        :gender        genders
+                        :birth-date    past-date?
                         :blood-type    blood-types
                         :donations     nat-int?
                         :last-donation optional-past-date?})
@@ -33,6 +39,16 @@
 (defn find-donor [donors id]
   (some #(when (= id (:id %)) %) donors))
 
+(defn same-person? [donor other]
+  (and (= (str/lower-case (:first-name donor))
+          (str/lower-case (:first-name other)))
+       (= (str/lower-case (:last-name donor))
+          (str/lower-case (:last-name other)))
+       (= (:birth-date donor) (:birth-date other))))
+
+(defn find-person [donors donor]
+  (some #(when (same-person? donor %) %) donors))
+
 (defn append
   "Ignores an invalid donor or a taken id."
   [donors donor]
@@ -44,18 +60,24 @@
 (defn next-id [donors]
   (inc (reduce max 0 (map :id donors))))
 
-(defn new-donor [donors first-name last-name blood-type]
-  {:id         (next-id donors)
-   :first-name first-name
-   :last-name  last-name
-   :blood-type blood-type
-   :donations  0})
+(defn clean-fields [fields]
+  (-> fields
+      (update-in [:first-name] str/trim)
+      (update-in [:last-name] str/trim)
+      (update-in [:gender] str/upper-case)
+      (update-in [:blood-type] str/upper-case)))
+
+(defn new-donor [donors fields]
+  (merge {:id        (next-id donors)
+          :donations 0}
+         (clean-fields fields)))
 
 (defn add-donor
-  "Nil when the new donor is not valid."
-  [donors first-name last-name blood-type]
-  (let [donor (new-donor donors first-name last-name blood-type)]
-    (when (valid-donor? donor-validations donor)
+  "Nil for an invalid donor or one already in the registry."
+  [donors fields]
+  (let [donor (new-donor donors fields)]
+    (when (and (valid-donor? donor-validations donor)
+               (nil? (find-person donors donor)))
       (conj (vec donors) donor))))
 
 (defn rows->donors
@@ -89,10 +111,32 @@
 (defn total-donations [donors]
   (reduce + (map :donations donors)))
 
-(defn donor-can-donate? [donor today]
-  (let [last-donation (:last-donation donor)]
-    (or (nil? last-donation)
-        (dates/can-donate? last-donation today))))
+(def months-between-donations {"M" 3
+                               "Z" 4})
+
+(def min-age 18)
+
+(def max-age 65)
+
+(defn next-donation-date [donor]
+  (when-let [last-donation (:last-donation donor)]
+    (dates/add-months last-donation
+                      (get months-between-donations (:gender donor)))))
+
+(defn waited-enough? [donor ^Date date]
+  (let [next-date (next-donation-date donor)]
+    (or (nil? next-date)
+        (not (.before date next-date)))))
+
+(defn age [donor date]
+  (dates/full-years (:birth-date donor) date))
+
+(defn right-age? [donor date]
+  (<= min-age (age donor date) max-age))
+
+(defn donor-can-donate? [donor date]
+  (and (right-age? donor date)
+       (waited-enough? donor date)))
 
 (defn add-donation [donor date]
   (-> donor
@@ -116,8 +160,8 @@
       (csv/save-donors! file new-donors)
       new-donors)))
 
-(defn add-donor! [file first-name last-name blood-type]
+(defn add-donor! [file fields]
   (when-let [donors (read-donors file)]
-    (when-let [new-donors (add-donor donors first-name last-name blood-type)]
+    (when-let [new-donors (add-donor donors fields)]
       (csv/save-donors! file new-donors)
       new-donors)))

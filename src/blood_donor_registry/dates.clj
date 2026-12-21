@@ -1,6 +1,6 @@
 (ns blood-donor-registry.dates
   (:import [java.text SimpleDateFormat]
-           [java.util Date TimeZone]))
+           [java.util Calendar Date TimeZone]))
 
 (def ^SimpleDateFormat date-format
   (doto (SimpleDateFormat. "yyyy-MM-dd")
@@ -30,13 +30,18 @@
 (defn today []
   (belgrade-day (now)))
 
-(def days-between-donations 90)
+(defn add-months [^Date date months]
+  (let [calendar (Calendar/getInstance (TimeZone/getTimeZone "UTC"))]
+    (.setTime calendar date)
+    (.add calendar Calendar/MONTH months)
+    (.getTime calendar)))
 
-(def day-millis (* 24 60 60 1000))
+(defn year [date]
+  (parse-long (subs (format-date date) 0 4)))
 
-(defn next-donation-date [^Date last-donation]
-  (Date. (long (+ (.getTime last-donation)
-                  (* days-between-donations day-millis)))))
-
-(defn can-donate? [last-donation ^Date today]
-  (not (.before today (next-donation-date last-donation))))
+(defn full-years [birth-date ^Date date]
+  (let [years (- (year date) (year birth-date))
+        ^Date birthday (add-months birth-date (* 12 years))]
+    (if (.after birthday date)
+      (dec years)
+      years)))
