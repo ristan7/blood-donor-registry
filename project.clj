@@ -7,7 +7,8 @@
   :main ^:skip-aot blood-donor-registry.core
   :target-path "target/%s"
   :jvm-opts ["-Dstdout.encoding=UTF-8"]
-  :profiles {:dev {:dependencies [[midje "1.10.10"]]
+  :profiles {:dev {:dependencies [[midje "1.10.10"]
+                                  [org.clojure/test.check "1.1.3"]]
                    :plugins [[lein-cloverage "1.2.4"]
                              [lein-midje "3.2.2"]]}
              :kondo {:dependencies [[clj-kondo "2026.12.01"]]}

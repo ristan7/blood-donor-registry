@@ -1,6 +1,7 @@
 (ns blood-donor-registry.core
   (:require [blood-donor-registry.csv :as csv]
             [blood-donor-registry.dates :as dates]
+            [blood-donor-registry.donor :as donor]
             [blood-donor-registry.registry :as registry]
             [blood-donor-registry.rewards :as rewards]
             [clojure.string :as str])
@@ -80,8 +81,8 @@
 
 (defn problem-text [donor k]
   (case k
-    :first-name "ime je prazno"
-    :last-name "prezime je prazno"
+    :first-name "ime je prazno ili ima zarez"
+    :last-name "prezime je prazno ili ima zarez"
     :gender (str "pol mora biti M ili Z, a ne " (:gender donor))
     :birth-date "datum rođenja mora biti GGGG-MM-DD i ne u budućnosti"
     :blood-type (str "nepoznata krvna grupa " (:blood-type donor))
@@ -90,7 +91,7 @@
     (str "neispravan podatak " (name k))))
 
 (defn problems-text [donor]
-  (let [problems (registry/invalid-keys registry/donor-validations donor)]
+  (let [problems (donor/invalid-keys donor)]
     (str/join ", " (map #(problem-text donor %) problems))))
 
 (defn print-already-added [donor]
@@ -101,7 +102,7 @@
 (defn print-not-added [file fields]
   (if-let [donors (registry/read-donors file)]
     (let [donor (registry/new-donor donors fields)]
-      (if (registry/valid-donor? registry/donor-validations donor)
+      (if (donor/valid-donor? donor)
         (print-already-added (registry/find-person donors donor))
         (println (str "Donor nije upisan: " (problems-text donor)))))
     (println "Fajl ima neispravne redove, donor nije upisan")))

@@ -221,12 +221,24 @@
                                            :last-name " "
                                            :gender "X"
                                            :blood-type "X"))))
-    => [(str "Donor nije upisan: ime je prazno, prezime je prazno, "
+    => [(str "Donor nije upisan: ime je prazno ili ima zarez, "
+             "prezime je prazno ili ima zarez, "
              "pol mora biti M ili Z, a ne X, nepoznata krvna grupa X")]))
 
+(fact "register! does not let a comma break the file"
+  (let [file (temp-file)]
+    (csv/save-donors! file donors)
+    (str/split-lines (with-out-str (core/register!
+                                    file
+                                    (assoc mila-fields
+                                           :last-name "Savic, dr"))))
+    => ["Donor nije upisan: prezime je prazno ili ima zarez"]
+    (registry/read-donors file) => donors))
+
 (fact "problem-text explains each wrong key"
-  (core/problem-text marko :first-name) => "ime je prazno"
-  (core/problem-text marko :last-name) => "prezime je prazno"
+  (core/problem-text marko :first-name) => "ime je prazno ili ima zarez"
+  (core/problem-text marko :last-name)
+  => "prezime je prazno ili ima zarez"
   (core/problem-text marko :gender) => "pol mora biti M ili Z, a ne M"
   (core/problem-text marko :birth-date)
   => "datum rođenja mora biti GGGG-MM-DD i ne u budućnosti"
