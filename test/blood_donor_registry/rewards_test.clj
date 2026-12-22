@@ -35,6 +35,20 @@
  101        nil)
 
 (tabular
+ (fact "next-reward and donations-left show what the donor can still earn"
+   (:reward (rewards/next-reward ?donations)) => ?reward
+   (rewards/donations-left ?donations) => ?left)
+ ?donations ?reward          ?left
+ 0          "Zahvalnica"     10
+ 9          "Zahvalnica"     1
+ 10         "Srebrna značka" 15
+ 27         "Zlatna značka"  23
+ 74         "Plaketa"        1
+ 99         "Povelja"        1
+ 100        nil              nil
+ 250        nil              nil)
+
+(tabular
  (fact "earned-rewards lists every reached reward in order"
    (map :reward (rewards/earned-rewards ?donations)) => ?rewards)
  ?donations ?rewards

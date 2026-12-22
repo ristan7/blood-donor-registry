@@ -47,6 +47,12 @@
   (when-let [{:keys [reward]} (rewards/new-reward (:donations donor))]
     (println "Čestitamo! Osvojena nagrada:" reward)))
 
+(defn print-next-reward [donor]
+  (let [donations (:donations donor)]
+    (when-let [{:keys [reward]} (rewards/next-reward donations)]
+      (println (str "Do nagrade " reward ": još "
+                    (rewards/donations-left donations))))))
+
 (defn print-too-early [donor]
   (println (str "Donacija nije upisana, "
                 (:first-name donor) " " (:last-name donor)
@@ -77,7 +83,8 @@
     (if-let [donors (registry/record-donation! file id today)]
       (let [donor (registry/find-donor donors id)]
         (print-donation donor)
-        (print-new-reward donor))
+        (print-new-reward donor)
+        (print-next-reward donor))
       (print-refusal file id today))))
 
 (defn print-new-donor [donor]
@@ -153,6 +160,8 @@
    ["Krvna grupa" (:blood-type donor)]
    ["Broj donacija" (:donations donor)]
    ["Nagrada" (:reward (rewards/reward-for (:donations donor)))]
+   ["Sledeća nagrada" (:reward (rewards/next-reward (:donations donor)))]
+   ["Donacija do sledeće nagrade" (rewards/donations-left (:donations donor))]
    ["Poslednja donacija" (date-text (:last-donation donor))]
    ["Sledeća donacija od" (date-text (registry/next-donation-date donor))]
    ["Telefon" (:phone donor)]

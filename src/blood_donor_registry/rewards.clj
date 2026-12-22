@@ -17,6 +17,13 @@
   [donations]
   (first (filter #(= donations (:donations %)) rewards)))
 
+(defn next-reward [donations]
+  (first (drop-while #(>= donations (:donations %)) rewards)))
+
+(defn donations-left [donations]
+  (when-let [reward (next-reward donations)]
+    (- (:donations reward) donations)))
+
 (defn donors-with-reward
   "Matches only the highest earned reward."
   [reward-name donors]

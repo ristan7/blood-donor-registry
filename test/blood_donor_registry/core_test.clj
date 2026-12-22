@@ -96,20 +96,30 @@
   (let [file (temp-file)]
     (csv/save-donors! file donors)
     (str/split-lines (with-out-str (core/donate! file 2)))
-    => ["Upisana donacija za Jelena Nikolic - ukupno 4"]))
+    => ["Upisana donacija za Jelena Nikolic - ukupno 4"
+        "Do nagrade Zahvalnica: još 6"]))
 
 (fact "donate! congratulates on the donation that earns a reward"
   (let [file (temp-file)]
     (csv/save-donors! file [(assoc marko :donations 24)])
     (str/split-lines (with-out-str (core/donate! file 1)))
     => ["Upisana donacija za Marko Petrovic - ukupno 25"
-        "Čestitamo! Osvojena nagrada: Srebrna značka"]))
+        "Čestitamo! Osvojena nagrada: Srebrna značka"
+        "Do nagrade Zlatna značka: još 25"]))
 
 (fact "donate! does not congratulate twice for the same reward"
   (let [file (temp-file)]
     (csv/save-donors! file [(assoc marko :donations 25)])
     (str/split-lines (with-out-str (core/donate! file 1)))
-    => ["Upisana donacija za Marko Petrovic - ukupno 26"]))
+    => ["Upisana donacija za Marko Petrovic - ukupno 26"
+        "Do nagrade Zlatna značka: još 24"]))
+
+(fact "donate! has no next reward after the last one"
+  (let [file (temp-file)]
+    (csv/save-donors! file [(assoc marko :donations 99)])
+    (str/split-lines (with-out-str (core/donate! file 1)))
+    => ["Upisana donacija za Marko Petrovic - ukupno 100"
+        "Čestitamo! Osvojena nagrada: Povelja"]))
 
 (fact "donate! writes today as the last donation"
   (let [file (temp-file)]
@@ -129,7 +139,8 @@
 (fact "donate! reads the file only once"
   (let [file (temp-file)]
     (str/split-lines (with-out-str (core/donate! file 2)))
-    => ["Upisana donacija za Jelena Nikolic - ukupno 4"]
+    => ["Upisana donacija za Jelena Nikolic - ukupno 4"
+        "Do nagrade Zahvalnica: još 6"]
     (provided
       (slurp file) => "2,Jelena,Nikolic,Z,1998-11-02,0-,3" :times 1)))
 
@@ -329,6 +340,8 @@
         "Krvna grupa: A+"
         "Broj donacija: 12"
         "Nagrada: Zahvalnica"
+        "Sledeća nagrada: Srebrna značka"
+        "Donacija do sledeće nagrade: 13"
         "Poslednja donacija: 2026-10-15"
         "Sledeća donacija od: 2027-01-15"
         "Telefon: +381641234567"
