@@ -2,6 +2,7 @@
   (:require [blood-donor-registry.core :as core]
             [blood-donor-registry.csv :as csv]
             [blood-donor-registry.dates :as dates]
+            [blood-donor-registry.handed :as handed]
             [blood-donor-registry.registry :as registry]
             [blood-donor-registry.test-data :refer [bad-row donors jelena
                                                     jelena-row marko
@@ -19,6 +20,7 @@
    "  lein run"
    "  lein run show <id>"
    "  lein run donate <id>"
+   "  lein run hand <id> <broj-donacija>"
    (str "  lein run add <ime> <prezime> <pol M/Z> "
         "<rođen GGGG-MM-DD> <krvna-grupa> [telefon] [email]")
    "  lein run contact <id> <telefon ili email>"
@@ -108,7 +110,7 @@
     (csv/save-donors! file [(assoc marko :donations 19)])
     (str/split-lines (with-out-str (core/donate! file 1)))
     => ["Upisana donacija za Marko Petrovic - ukupno 20"
-        "Čestitamo! Osvojena nagrada: Zahvalnica za 20. davanje"
+        "Čestitamo! Dobijena nagrada: Zahvalnica za 20. davanje"
         "Do nagrade Plaketa za 35. davanje: još 15"
         "Princip Crvenog krsta: Jedinstvo"]))
 
@@ -125,7 +127,7 @@
     (csv/save-donors! file [(assoc marko :donations 99)])
     (str/split-lines (with-out-str (core/donate! file 1)))
     => ["Upisana donacija za Marko Petrovic - ukupno 100"
-        "Čestitamo! Osvojena nagrada: Plaketa za 100. davanje"
+        "Čestitamo! Dobijena nagrada: Plaketa za 100. davanje"
         "Princip Crvenog krsta: Nepristrasnost"]))
 
 (fact "donate! writes today as the last donation"
@@ -340,7 +342,7 @@
     (csv/save-donors! file [(assoc marko
                                    :last-donation #inst "2026-10-15"
                                    :phone "+381641234567")])
-    (str/split-lines (with-out-str (core/run file ["show" "1"])))
+    (str/split-lines (with-out-str (core/show file (temp-file) 1)))
     => ["ID: 1"
         "Ime i prezime: Marko Petrovic"
         "Pol: M"
@@ -348,6 +350,8 @@
         "Krvna grupa: A+"
         "Broj donacija: 12"
         "Nagrada: Zahvalnica za 10. davanje"
+        (str "Čeka uručenje: Bedž za 1. davanje, Bedž za 5. davanje, "
+             "Zahvalnica za 10. davanje")
         "Sledeća nagrada: Zahvalnica za 20. davanje"
         "Donacija do sledeće nagrade: 8"
         "Poslednja donacija: 2026-10-15"
@@ -355,13 +359,77 @@
         "Telefon: +381641234567"
         "Email: -"]))
 
+(fact "show command shows the donor with the id"
+  (core/run "donors.csv" ["show" "1"]) => nil
+  (provided
+    (core/show "donors.csv" core/handed-file 1) => nil))
+
 (fact "show says when there is no donor or no id"
   (let [file (temp-file)]
     (csv/save-donors! file donors)
-    (str/split-lines (with-out-str (core/run file ["show" "99"])))
+    (str/split-lines (with-out-str (core/show file (temp-file) 99)))
     => ["Ne postoji donor sa ID 99"]
     (str/split-lines (with-out-str (core/run file ["show"])))
     => ["Upotreba: lein run show <id>"]))
+
+(fact "waiting-text lists only rewards that are not handed over"
+  (core/waiting-text [] (assoc marko :donations 0)) => nil
+  (core/waiting-text [{:donor-id 1 :donations 1 :date #inst "2026-03-01"}]
+                     (assoc marko :donations 5))
+  => "Bedž za 5. davanje"
+  (core/waiting-text [{:donor-id 2 :donations 1 :date #inst "2026-03-01"}]
+                     jelena)
+  => nil)
+
+(fact "waiting-text does not guess when the file has bad rows"
+  (core/waiting-text nil marko)
+  => "nepoznato, fajl uručenih nagrada ima neispravne redove")
+
+(fact "hand command hands over a reward"
+  (core/run "donors.csv" ["hand" "1" "5"]) => nil
+  (provided
+    (core/hand! "donors.csv" core/handed-file 1 5) => nil))
+
+(fact "hand without an id and a number prints how to use it"
+  (str/split-lines (with-out-str (core/run "donors.csv" ["hand" "1"])))
+  => ["Upotreba: lein run hand <id> <broj-donacija>"]
+  (str/split-lines (with-out-str (core/run "donors.csv" ["hand" "a" "5"])))
+  => ["Upotreba: lein run hand <id> <broj-donacija>"])
+
+(fact "hand! says what was handed over and saves today"
+  (let [file (temp-file)
+        handed-file (temp-file)]
+    (csv/save-donors! file donors)
+    (str/split-lines (with-out-str (core/hand! file handed-file 1 5)))
+    => ["Uručena nagrada za Marko Petrovic: Bedž za 5. davanje"]
+    (handed/read-records handed-file)
+    => [{:donor-id 1 :donations 5 :date (dates/today)}]))
+
+(fact "hand! says why the reward was not handed over"
+  (let [file (temp-file)
+        handed-file (temp-file)]
+    (csv/save-donors! file donors)
+    (spit handed-file "1,1,2026-03-01")
+    (str/split-lines (with-out-str (core/hand! file handed-file 1 1)))
+    => ["Uručenje nije upisano: nagrada je već uručena 2026-03-01"]
+    (str/split-lines (with-out-str (core/hand! file handed-file 1 20)))
+    => [(str "Uručenje nije upisano: nagrada nije dobijena, "
+             "donor ima 12 od 20 davanja")]
+    (str/split-lines (with-out-str (core/hand! file handed-file 1 7)))
+    => [(str "Uručenje nije upisano: za 7. davanje ne postoji nagrada, "
+             "samo za 1, 5, 10, 20, 35, 50, 75, 100")]
+    (str/split-lines (with-out-str (core/hand! file handed-file 99 1)))
+    => ["Ne postoji donor sa ID 99"]
+    (slurp handed-file) => "1,1,2026-03-01"))
+
+(fact "hand! warns when the file with handed over rewards has bad rows"
+  (let [file (temp-file)
+        handed-file (temp-file)]
+    (csv/save-donors! file donors)
+    (spit handed-file "abc")
+    (str/split-lines (with-out-str (core/hand! file handed-file 1 1)))
+    => ["Fajl uručenih nagrada ima neispravne redove, uručenje nije upisano"]
+    (slurp handed-file) => "abc"))
 
 (fact "register! explains a bad birth date"
   (let [file (temp-file)]

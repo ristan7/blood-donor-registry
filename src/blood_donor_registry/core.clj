@@ -2,6 +2,7 @@
   (:require [blood-donor-registry.csv :as csv]
             [blood-donor-registry.dates :as dates]
             [blood-donor-registry.donor :as donor]
+            [blood-donor-registry.handed :as handed]
             [blood-donor-registry.principles :as principles]
             [blood-donor-registry.registry :as registry]
             [blood-donor-registry.rewards :as rewards]
@@ -9,6 +10,8 @@
   (:gen-class))
 
 (def donors-file "resources/donors.csv")
+
+(def handed-file "resources/handed-rewards.csv")
 
 (defn next-donation-text [donor]
   (when-let [next-date (registry/next-donation-date donor)]
@@ -46,7 +49,7 @@
 
 (defn print-new-reward [donor]
   (when-let [{:keys [reward]} (rewards/new-reward (:donations donor))]
-    (println "Čestitamo! Osvojena nagrada:" reward)))
+    (println "Čestitamo! Dobijena nagrada:" reward)))
 
 (defn print-next-reward [donor]
   (let [donations (:donations donor)]
@@ -158,7 +161,49 @@
   (when date
     (dates/format-date date)))
 
-(defn donor-details [donor]
+(defn print-handed [donor donations]
+  (println (str "Uručena nagrada za "
+                (:first-name donor) " " (:last-name donor) ": "
+                (:reward (rewards/reward-for donations)))))
+
+(defn not-handed-text [records donor donations]
+  (let [record (handed/find-record records (:id donor) donations)
+        all-thresholds (map :donations rewards/rewards)]
+    (cond
+      record
+      (str "nagrada je već uručena " (dates/format-date (:date record)))
+
+      (some #{donations} all-thresholds)
+      (str "nagrada nije dobijena, donor ima " (:donations donor)
+           " od " donations " davanja")
+
+      :else
+      (str "za " donations ". davanje ne postoji nagrada, samo za "
+           (str/join ", " all-thresholds)))))
+
+(defn print-not-handed [handed-file donor donations]
+  (if-let [records (handed/read-records handed-file)]
+    (println (str "Uručenje nije upisano: "
+                  (not-handed-text records donor donations)))
+    (println (str "Fajl uručenih nagrada ima neispravne redove, "
+                  "uručenje nije upisano"))))
+
+(defn hand! [file handed-file id donations]
+  (if-let [donor (registry/find-donor (registry/load-donors file) id)]
+    (if (handed/hand! handed-file donor donations (dates/today))
+      (print-handed donor donations)
+      (print-not-handed handed-file donor donations))
+    (println "Ne postoji donor sa ID" id)))
+
+(defn waiting-text
+  "Nil records mean a file with bad rows."
+  [records donor]
+  (if records
+    (not-empty (str/join ", " (map :reward
+                                   (handed/waiting-rewards records donor))))
+    "nepoznato, fajl uručenih nagrada ima neispravne redove"))
+
+(defn donor-details [donor records]
   [["ID" (:id donor)]
    ["Ime i prezime" (str (:first-name donor) " " (:last-name donor))]
    ["Pol" (:gender donor)]
@@ -166,6 +211,7 @@
    ["Krvna grupa" (:blood-type donor)]
    ["Broj donacija" (:donations donor)]
    ["Nagrada" (:reward (rewards/reward-for (:donations donor)))]
+   ["Čeka uručenje" (waiting-text records donor)]
    ["Sledeća nagrada" (:reward (rewards/next-reward (:donations donor)))]
    ["Donacija do sledeće nagrade" (rewards/donations-left (:donations donor))]
    ["Poslednja donacija" (date-text (:last-donation donor))]
@@ -173,10 +219,11 @@
    ["Telefon" (:phone donor)]
    ["Email" (:email donor)]])
 
-(defn show [file id]
+(defn show [file handed-file id]
   (if-let [donor (registry/find-donor (registry/load-donors file) id)]
-    (doseq [[label value] (donor-details donor)]
-      (println (str label ": " (or value "-"))))
+    (let [records (handed/read-records handed-file)]
+      (doseq [[label value] (donor-details donor records)]
+        (println (str label ": " (or value "-")))))
     (println "Ne postoji donor sa ID" id)))
 
 (defn args->fields
@@ -198,11 +245,14 @@
 
 (def contact-usage "lein run contact <id> <telefon ili email>")
 
+(def hand-usage "lein run hand <id> <broj-donacija>")
+
 (defn print-help []
   (println "Komande:")
   (println "  lein run")
   (println "  lein run show <id>")
   (println "  lein run donate <id>")
+  (println (str "  " hand-usage))
   (println (str "  " add-usage))
   (println (str "  " contact-usage))
   (println "  lein run help"))
@@ -212,11 +262,16 @@
     nil (list-donors file)
     "help" (print-help)
     "show" (if-let [id (parse-id (second args))]
-             (show file id)
+             (show file handed-file id)
              (println "Upotreba: lein run show <id>"))
     "donate" (if-let [id (parse-id (second args))]
                (donate! file id)
                (println "Upotreba: lein run donate <id>"))
+    "hand" (let [id (parse-id (second args))
+                 donations (parse-id (nth args 2 nil))]
+             (if (and id donations)
+               (hand! file handed-file id donations)
+               (println "Upotreba:" hand-usage)))
     "add" (if (<= 6 (count args) 8)
             (register! file (args->fields (rest args)))
             (println "Upotreba:" add-usage))

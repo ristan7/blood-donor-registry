@@ -20,10 +20,14 @@
 (defn valid-record? [record]
   (s/valid? ::record record))
 
+(defn find-record [records donor-id donations]
+  (some #(when (and (= donor-id (:donor-id %))
+                    (= donations (:donations %)))
+           %)
+        records))
+
 (defn handed? [records donor-id donations]
-  (boolean (some #(and (= donor-id (:donor-id %))
-                       (= donations (:donations %)))
-                 records)))
+  (some? (find-record records donor-id donations)))
 
 (defn waiting-rewards [records donor]
   (remove #(handed? records (:id donor) (:donations %))
