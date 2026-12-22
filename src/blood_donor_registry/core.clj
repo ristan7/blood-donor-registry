@@ -43,6 +43,10 @@
            "- ukupno"
            (:donations donor)))
 
+(defn print-new-reward [donor]
+  (when-let [{:keys [reward]} (rewards/new-reward (:donations donor))]
+    (println "Čestitamo! Osvojena nagrada:" reward)))
+
 (defn print-too-early [donor]
   (println (str "Donacija nije upisana, "
                 (:first-name donor) " " (:last-name donor)
@@ -71,7 +75,9 @@
 (defn donate! [file id]
   (let [today (dates/today)]
     (if-let [donors (registry/record-donation! file id today)]
-      (print-donation (registry/find-donor donors id))
+      (let [donor (registry/find-donor donors id)]
+        (print-donation donor)
+        (print-new-reward donor))
       (print-refusal file id today))))
 
 (defn print-new-donor [donor]

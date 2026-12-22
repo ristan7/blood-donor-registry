@@ -98,6 +98,19 @@
     (str/split-lines (with-out-str (core/donate! file 2)))
     => ["Upisana donacija za Jelena Nikolic - ukupno 4"]))
 
+(fact "donate! congratulates on the donation that earns a reward"
+  (let [file (temp-file)]
+    (csv/save-donors! file [(assoc marko :donations 24)])
+    (str/split-lines (with-out-str (core/donate! file 1)))
+    => ["Upisana donacija za Marko Petrovic - ukupno 25"
+        "Čestitamo! Osvojena nagrada: Srebrna značka"]))
+
+(fact "donate! does not congratulate twice for the same reward"
+  (let [file (temp-file)]
+    (csv/save-donors! file [(assoc marko :donations 25)])
+    (str/split-lines (with-out-str (core/donate! file 1)))
+    => ["Upisana donacija za Marko Petrovic - ukupno 26"]))
+
 (fact "donate! writes today as the last donation"
   (let [file (temp-file)]
     (csv/save-donors! file donors)

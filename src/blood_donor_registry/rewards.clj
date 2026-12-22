@@ -12,6 +12,11 @@
 (defn reward-for [donations]
   (last (earned-rewards donations)))
 
+(defn new-reward
+  "Nil unless this very donation reached a threshold."
+  [donations]
+  (first (filter #(= donations (:donations %)) rewards)))
+
 (defn donors-with-reward
   "Matches only the highest earned reward."
   [reward-name donors]
