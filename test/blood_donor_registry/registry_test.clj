@@ -1,15 +1,11 @@
 (ns blood-donor-registry.registry-test
   (:require [blood-donor-registry.csv :as csv]
-            [blood-donor-registry.dates :as dates]
             [blood-donor-registry.registry :as registry]
             [blood-donor-registry.test-data :refer [ana bad-row donors jelena
                                                     jelena-row marko
                                                     marko-row mila-fields
                                                     rows stefan temp-file]]
             [midje.sweet :refer [=> contains fact facts just provided]]))
-
-(defn valid? [donor]
-  (registry/valid-donor? registry/donor-validations donor))
 
 (facts "about loading donors from a file"
   (fact "load-donors reads and converts every line of the file"
@@ -66,60 +62,6 @@
     (registry/read-donors "donors.csv") => nil
     (provided
       (slurp "donors.csv") => (rows marko-row bad-row))))
-
-(facts "about donor validation"
-  (fact "a complete donor is valid"
-    (valid? marko) => true)
-
-  (fact "gender has to be M or Z"
-    (valid? (assoc marko :gender "Z")) => true
-    (valid? (assoc marko :gender "X")) => false
-    (valid? (dissoc marko :gender)) => false)
-
-  (fact "birth date is required and cannot be after today"
-    (valid? (dissoc marko :birth-date)) => false
-    (valid? (assoc marko :birth-date "1990-05-14")) => false
-    (valid? (assoc marko :birth-date #inst "2026-12-16")) => false
-    (provided
-      (dates/today) => #inst "2026-12-15"))
-
-  (fact "unknown blood type is rejected"
-    (valid? (assoc marko :blood-type "C+")) => false)
-
-  (fact "blank names are rejected"
-    (valid? (assoc marko :first-name "  ")) => false)
-
-  (fact "negative or missing donations are rejected"
-    (valid? (assoc marko :donations -1)) => false
-    (valid? (dissoc marko :donations)) => false)
-
-  (fact "id has to be a positive integer"
-    (valid? (assoc marko :id 0)) => false
-    (valid? (assoc marko :id nil)) => false)
-
-  (fact "a first-time donor with zero donations is valid"
-    (valid? (assoc marko :donations 0)) => true)
-
-  (fact "last donation has to be a date"
-    (valid? (assoc marko :last-donation #inst "2026-01-01")) => true
-    (valid? (assoc marko :last-donation "2026-01-01")) => false)
-
-  (fact "last donation cannot be after today"
-    (valid? (assoc marko :last-donation #inst "2026-12-16")) => false
-    (provided
-      (dates/today) => #inst "2026-12-15")
-    (valid? (assoc marko :last-donation #inst "2026-12-15")) => true
-    (provided
-      (dates/today) => #inst "2026-12-15"))
-
-  (fact "invalid-keys says which data is wrong"
-    (registry/invalid-keys registry/donor-validations marko) => empty?
-    (registry/invalid-keys registry/donor-validations
-                           (assoc marko :blood-type "C+"))
-    => [:blood-type]
-    (registry/invalid-keys registry/donor-validations
-                           (assoc marko :first-name "" :blood-type "C+"))
-    => (just [:first-name :blood-type] :in-any-order)))
 
 (facts "about appending donors"
   (let [mila (assoc mila-fields :id 5 :donations 0)]
@@ -315,27 +257,6 @@
     (registry/clean-phone "00381641234567") => "+381641234567"
     (registry/clean-phone "+381 11 1234567") => "+381111234567"
     (registry/clean-phone nil) => nil)
-
-  (fact "phone? wants a Serbian number"
-    (registry/phone? "+381641234567") => true
-    (registry/phone? "+38164123456") => true
-    (registry/phone? "+3816412") => false
-    (registry/phone? "0641234567") => false
-    (registry/phone? "+381abc12345") => false)
-
-  (fact "email? wants a name, @ and a domain"
-    (registry/email? "mila@example.com") => true
-    (registry/email? "mila@") => false
-    (registry/email? "mila example.com") => false
-    (registry/email? "mila@example") => false
-    (registry/email? "mi,la@example.com") => false)
-
-  (fact "phone and email are optional"
-    (valid? marko) => true
-    (valid? (assoc marko :phone "+381641234567" :email "m@example.com"))
-    => true
-    (valid? (assoc marko :phone "064")) => false
-    (valid? (assoc marko :email "abc")) => false)
 
   (fact "contact-key tells email from phone"
     (registry/contact-key "mila@example.com") => :email

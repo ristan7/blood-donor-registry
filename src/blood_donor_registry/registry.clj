@@ -1,51 +1,9 @@
 (ns blood-donor-registry.registry
   (:require [blood-donor-registry.csv :as csv]
             [blood-donor-registry.dates :as dates]
+            [blood-donor-registry.donor :as donor]
             [clojure.string :as str])
   (:import [java.util Date]))
-
-(def blood-types #{"0+" "0-" "A+" "A-" "B+" "B-" "AB+" "AB-"})
-
-(def genders #{"M" "Z"})
-
-(defn non-blank-string? [s]
-  (and (string? s) (not (str/blank? s))))
-
-(defn not-future? [^Date date]
-  (not (.after date (dates/today))))
-
-(defn past-date? [x]
-  (and (instance? Date x) (not-future? x)))
-
-(defn optional [valid?]
-  (fn [x]
-    (or (nil? x) (valid? x))))
-
-(defn phone? [x]
-  (and (string? x)
-       (boolean (re-matches #"\+381\d{8,9}" x))))
-
-(defn email? [x]
-  (and (string? x)
-       (boolean (re-matches #"[^@\s,]+@[^@\s,]+\.[^@\s,]+" x))))
-
-(def donor-validations [[:id            pos-int?]
-                        [:first-name    non-blank-string?]
-                        [:last-name     non-blank-string?]
-                        [:gender        genders]
-                        [:birth-date    past-date?]
-                        [:blood-type    blood-types]
-                        [:donations     nat-int?]
-                        [:last-donation (optional past-date?)]
-                        [:phone         (optional phone?)]
-                        [:email         (optional email?)]])
-
-(defn invalid-keys [validations donor]
-  (map first (remove (fn [[k valid?]] (valid? (get donor k)))
-                     validations)))
-
-(defn valid-donor? [validations donor]
-  (empty? (invalid-keys validations donor)))
 
 (defn find-donor [donors id]
   (some #(when (= id (:id %)) %) donors))
@@ -63,7 +21,7 @@
 (defn append
   "Ignores an invalid donor or a taken id."
   [donors donor]
-  (if (and (valid-donor? donor-validations donor)
+  (if (and (donor/valid-donor? donor)
            (nil? (find-donor donors (:id donor))))
     (conj (vec donors) donor)
     donors))
@@ -114,7 +72,7 @@
   "Nil for an invalid donor or one already in the registry."
   [donors fields]
   (let [donor (new-donor donors fields)]
-    (when (and (valid-donor? donor-validations donor)
+    (when (and (donor/valid-donor? donor)
                (nil? (find-person donors donor)))
       (conj (vec donors) donor))))
 
@@ -199,7 +157,7 @@
   "Nil for an unknown id or a bad contact."
   [donors id value]
   (when-let [found (find-donor donors id)]
-    (when (valid-donor? donor-validations (with-contact found value))
+    (when (donor/valid-donor? (with-contact found value))
       (update-donor donors id #(with-contact % value)))))
 
 (defn change-file!
