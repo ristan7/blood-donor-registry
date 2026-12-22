@@ -23,7 +23,7 @@
 
 (defn phone? [x]
   (and (string? x)
-       (boolean (re-matches #"\+381\d{8,9}" x))))
+       (boolean (re-matches #"\+381[1-9]\d{7,8}" x))))
 
 (defn email? [x]
   (and (string? x)

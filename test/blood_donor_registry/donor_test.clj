@@ -70,6 +70,7 @@
     (donor/phone? "+381641234567") => true
     (donor/phone? "+38164123456") => true
     (donor/phone? "+3816412") => false
+    (donor/phone? "+381064123456") => false
     (donor/phone? "0641234567") => false
     (donor/phone? "+381abc12345") => false)
 

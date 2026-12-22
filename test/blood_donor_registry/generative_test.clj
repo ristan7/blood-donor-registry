@@ -20,7 +20,9 @@
 (def name-gen (gen/such-that donor/person-name? gen/string 100))
 
 (def digits-gen
-  (gen/fmap str/join (gen/vector (gen/choose 0 9) 8 9)))
+  (gen/let [first-digit (gen/choose 1 9)
+            others (gen/vector (gen/choose 0 9) 7 8)]
+    (str/join (cons first-digit others))))
 
 (def phone-gen (gen/fmap #(str "+381" %) digits-gen))
 
