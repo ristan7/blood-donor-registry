@@ -21,7 +21,9 @@
                   :donations     parse-long
                   :last-donation convert-date
                   :phone         identity
-                  :email         identity})
+                  :email         identity
+                  :donor-id      parse-long
+                  :date          convert-date})
 
 (defn convert [k v]
   ((get conversions k) v))
@@ -31,19 +33,25 @@
        (remove str/blank?)
        (map #(str/split % #","))))
 
-(defn row->donor
+(defn row->map
   "Leaves out empty fields."
-  [row]
-  (reduce (fn [donor [k v]]
+  [ks row]
+  (reduce (fn [m [k v]]
             (if (str/blank? v)
-              donor
-              (assoc donor k (convert k v))))
+              m
+              (assoc m k (convert k v))))
           {}
-          (map vector donor-keys row)))
+          (map vector ks row)))
+
+(defn row->donor [row]
+  (row->map donor-keys row))
+
+(defn map->csv-row [ks m]
+  (let [row (map m ks)]
+    (str/join "," (map #(if (instance? Date %) (dates/format-date %) %) row))))
 
 (defn donor->csv-row [donor]
-  (let [row (map donor donor-keys)]
-    (str/join "," (map #(if (instance? Date %) (dates/format-date %) %) row))))
+  (map->csv-row donor-keys donor))
 
 (defn donors->csv [donors]
   (str/join "\n" (map donor->csv-row donors)))
