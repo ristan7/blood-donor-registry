@@ -47,7 +47,8 @@
     (donor/valid-donor? (assoc marko :last-donation "2026-01-01")) => false)
 
   (fact "last donation cannot be after today"
-    (donor/valid-donor? (assoc marko :last-donation #inst "2026-12-16")) => false
+    (donor/valid-donor? (assoc marko :last-donation #inst "2026-12-16"))
+    => false
     (provided
       (dates/today) => #inst "2026-12-15")
     (donor/valid-donor? (assoc marko :last-donation #inst "2026-12-15")) => true

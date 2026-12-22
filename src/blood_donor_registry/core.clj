@@ -2,6 +2,7 @@
   (:require [blood-donor-registry.csv :as csv]
             [blood-donor-registry.dates :as dates]
             [blood-donor-registry.donor :as donor]
+            [blood-donor-registry.principles :as principles]
             [blood-donor-registry.registry :as registry]
             [blood-donor-registry.rewards :as rewards]
             [clojure.string :as str])
@@ -53,6 +54,10 @@
       (println (str "Do nagrade " reward ": još "
                     (rewards/donations-left donations))))))
 
+(defn print-principle [donor]
+  (println "Princip Crvenog krsta:"
+           (principles/principle-for (:donations donor))))
+
 (defn print-too-early [donor]
   (println (str "Donacija nije upisana, "
                 (:first-name donor) " " (:last-name donor)
@@ -84,7 +89,8 @@
       (let [donor (registry/find-donor donors id)]
         (print-donation donor)
         (print-new-reward donor)
-        (print-next-reward donor))
+        (print-next-reward donor)
+        (print-principle donor))
       (print-refusal file id today))))
 
 (defn print-new-donor [donor]
