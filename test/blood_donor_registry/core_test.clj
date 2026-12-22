@@ -30,23 +30,26 @@
     (core/run core/donors-file ["donate" "2"]) => nil))
 
 (fact "donor->line shows the donor and the reward"
-  (core/donor->line marko) => "1 Marko Petrovic M A+ 12 Zahvalnica"
-  (core/donor->line jelena) => "2 Jelena Nikolic Z 0- 3")
+  (core/donor->line marko)
+  => "1 Marko Petrovic M A+ 12 Zahvalnica za 10. davanje"
+  (core/donor->line (assoc jelena :donations 0)) => "2 Jelena Nikolic Z 0- 0")
 
 (fact "donor->line shows when the donor can give blood again"
   (core/donor->line (assoc jelena :last-donation #inst "2026-01-01"))
-  => "2 Jelena Nikolic Z 0- 3 (sledeća donacija od 2026-05-01)"
+  => (str "2 Jelena Nikolic Z 0- 3 Bedž za 1. davanje "
+          "(sledeća donacija od 2026-05-01)")
   (core/donor->line (assoc marko :last-donation #inst "2026-01-01"))
-  => "1 Marko Petrovic M A+ 12 Zahvalnica (sledeća donacija od 2026-04-01)")
+  => (str "1 Marko Petrovic M A+ 12 Zahvalnica za 10. davanje "
+          "(sledeća donacija od 2026-04-01)"))
 
 (fact "run prints all donors"
   (let [file (temp-file)]
     (csv/save-donors! file donors)
     (str/split-lines (with-out-str (core/run file [])))
-    => ["1 Marko Petrovic M A+ 12 Zahvalnica"
-        "2 Jelena Nikolic Z 0- 3"
-        "3 Stefan Jovanovic M B+ 27 Srebrna značka"
-        "4 Ana Ilic Z AB+ 51 Zlatna značka"]))
+    => ["1 Marko Petrovic M A+ 12 Zahvalnica za 10. davanje"
+        "2 Jelena Nikolic Z 0- 3 Bedž za 1. davanje"
+        "3 Stefan Jovanovic M B+ 27 Zahvalnica za 20. davanje"
+        "4 Ana Ilic Z AB+ 51 Plaketa za 50. davanje"]))
 
 (fact "run warns about bad rows it did not show"
   (let [file (temp-file)]
@@ -55,14 +58,14 @@
                     "2,Jelena,Nikolic,Z,1998-11-02,0-,3\n"
                     "7,Nina"))
     (str/split-lines (with-out-str (core/run file [])))
-    => ["1 Marko Petrovic M A+ 12 Zahvalnica"
-        "2 Jelena Nikolic Z 0- 3"
+    => ["1 Marko Petrovic M A+ 12 Zahvalnica za 10. davanje"
+        "2 Jelena Nikolic Z 0- 3 Bedž za 1. davanje"
         "Upozorenje: neispravni redovi u fajlu nisu prikazani (2)"]))
 
 (fact "run reads the file only once"
   (let [file (temp-file)]
     (str/split-lines (with-out-str (core/run file [])))
-    => ["2 Jelena Nikolic Z 0- 3"]
+    => ["2 Jelena Nikolic Z 0- 3 Bedž za 1. davanje"]
     (provided
       (slurp file) => "2,Jelena,Nikolic,Z,1998-11-02,0-,3" :times 1)))
 
@@ -96,7 +99,34 @@
   (let [file (temp-file)]
     (csv/save-donors! file donors)
     (str/split-lines (with-out-str (core/donate! file 2)))
-    => ["Upisana donacija za Jelena Nikolic - ukupno 4"]))
+    => ["Upisana donacija za Jelena Nikolic - ukupno 4"
+        "Do nagrade Bedž za 5. davanje: još 1"
+        "Princip Crvenog krsta: Nezavisnost"]))
+
+(fact "donate! congratulates on the donation that earns a reward"
+  (let [file (temp-file)]
+    (csv/save-donors! file [(assoc marko :donations 19)])
+    (str/split-lines (with-out-str (core/donate! file 1)))
+    => ["Upisana donacija za Marko Petrovic - ukupno 20"
+        "Čestitamo! Osvojena nagrada: Zahvalnica za 20. davanje"
+        "Do nagrade Plaketa za 35. davanje: još 15"
+        "Princip Crvenog krsta: Jedinstvo"]))
+
+(fact "donate! does not congratulate twice for the same reward"
+  (let [file (temp-file)]
+    (csv/save-donors! file [(assoc marko :donations 20)])
+    (str/split-lines (with-out-str (core/donate! file 1)))
+    => ["Upisana donacija za Marko Petrovic - ukupno 21"
+        "Do nagrade Plaketa za 35. davanje: još 14"
+        "Princip Crvenog krsta: Univerzalnost"]))
+
+(fact "donate! has no next reward after the last one"
+  (let [file (temp-file)]
+    (csv/save-donors! file [(assoc marko :donations 99)])
+    (str/split-lines (with-out-str (core/donate! file 1)))
+    => ["Upisana donacija za Marko Petrovic - ukupno 100"
+        "Čestitamo! Osvojena nagrada: Plaketa za 100. davanje"
+        "Princip Crvenog krsta: Nepristrasnost"]))
 
 (fact "donate! writes today as the last donation"
   (let [file (temp-file)]
@@ -116,7 +146,9 @@
 (fact "donate! reads the file only once"
   (let [file (temp-file)]
     (str/split-lines (with-out-str (core/donate! file 2)))
-    => ["Upisana donacija za Jelena Nikolic - ukupno 4"]
+    => ["Upisana donacija za Jelena Nikolic - ukupno 4"
+        "Do nagrade Bedž za 5. davanje: još 1"
+        "Princip Crvenog krsta: Nezavisnost"]
     (provided
       (slurp file) => "2,Jelena,Nikolic,Z,1998-11-02,0-,3" :times 1)))
 
@@ -315,7 +347,9 @@
         "Rođen: 1990-05-14"
         "Krvna grupa: A+"
         "Broj donacija: 12"
-        "Nagrada: Zahvalnica"
+        "Nagrada: Zahvalnica za 10. davanje"
+        "Sledeća nagrada: Zahvalnica za 20. davanje"
+        "Donacija do sledeće nagrade: 8"
         "Poslednja donacija: 2026-10-15"
         "Sledeća donacija od: 2027-01-15"
         "Telefon: +381641234567"
