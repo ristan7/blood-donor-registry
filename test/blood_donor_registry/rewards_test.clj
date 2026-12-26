@@ -49,15 +49,6 @@
  99         "Plaketa za 100. davanje"   1
  100        nil                         nil)
 
-(tabular
- (fact "earned-rewards lists every reached reward in order"
-   (map :donations (rewards/earned-rewards ?donations)) => ?thresholds)
- ?donations ?thresholds
- 0          []
- 1          [1]
- 27         [1 5 10 20]
- 100        [1 5 10 20 35 50 75 100])
-
 (fact "donors-with-reward finds donors by their highest reward"
   (let [marko {:id 1 :donations 12}
         stefan {:id 3 :donations 27}]

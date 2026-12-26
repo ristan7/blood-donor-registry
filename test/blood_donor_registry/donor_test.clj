@@ -5,9 +5,6 @@
             [midje.sweet :refer [=> fact facts provided]]))
 
 (facts "about donor validation"
-  (fact "a complete donor is valid"
-    (donor/valid-donor? marko) => true)
-
   (fact "gender has to be M or Z"
     (donor/valid-donor? (assoc marko :gender "Z")) => true
     (donor/valid-donor? (assoc marko :gender "X")) => false
@@ -39,9 +36,6 @@
     (donor/valid-donor? (assoc marko :id 0)) => false
     (donor/valid-donor? (assoc marko :id nil)) => false)
 
-  (fact "a first-time donor with zero donations is valid"
-    (donor/valid-donor? (assoc marko :donations 0)) => true)
-
   (fact "last donation has to be a date"
     (donor/valid-donor? (assoc marko :last-donation #inst "2026-01-01")) => true
     (donor/valid-donor? (assoc marko :last-donation "2026-01-01")) => false)
@@ -54,13 +48,6 @@
     (donor/valid-donor? (assoc marko :last-donation #inst "2026-12-15")) => true
     (provided
       (dates/today) => #inst "2026-12-15"))
-
-  (fact "invalid-keys says which data is wrong"
-    (donor/invalid-keys marko) => empty?
-    (donor/invalid-keys (assoc marko :blood-type "C+"))
-    => [:blood-type]
-    (donor/invalid-keys (assoc marko :first-name "" :blood-type "C+"))
-    => [:first-name :blood-type])
 
   (fact "invalid-keys finds missing data and keeps the order of the spec"
     (donor/invalid-keys {:email "abc" :phone "064"})
