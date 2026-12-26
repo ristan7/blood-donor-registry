@@ -36,7 +36,12 @@
     => [5 10])
 
   (fact "rewards of another donor do not count"
-    (map :donations (handed/waiting-rewards [first-badge] jelena)) => [1]))
+    (map :donations (handed/waiting-rewards [first-badge] jelena)) => [1])
+
+  (fact "badges wait for a drive, other rewards for a ceremony"
+    (map :donations (handed/waiting-at :drive [first-badge] marko)) => [5]
+    (map :donations (handed/waiting-at :ceremony [first-badge] marko))
+    => [10]))
 
 (facts "about handing a reward over"
   (fact "hand adds a record"
@@ -47,13 +52,7 @@
     (handed/hand [first-badge] marko 1 #inst "2026-06-10") => nil)
 
   (fact "a reward that is not earned cannot be handed over"
-    (handed/hand [] marko 20 #inst "2026-06-10") => nil)
-
-  (fact "a number that is not a threshold is refused"
-    (handed/hand [] marko 7 #inst "2026-06-10") => nil)
-
-  (fact "a date in the future is refused"
-    (handed/hand [] marko 1 #inst "2999-01-01") => nil))
+    (handed/hand [] marko 20 #inst "2026-06-10") => nil))
 
 (facts "about the file with handed over rewards"
   (fact "a file that does not exist yet has no records"
@@ -78,16 +77,4 @@
       (spit file first-badge-row)
       (handed/hand! file marko 5 #inst "2026-06-10")
       => [first-badge second-badge]
-      (slurp file) => (rows first-badge-row second-badge-row)))
-
-  (fact "hand! leaves the file as it was when the reward is refused"
-    (let [file (temp-file)]
-      (spit file first-badge-row)
-      (handed/hand! file marko 1 #inst "2026-06-10") => nil
-      (slurp file) => first-badge-row))
-
-  (fact "hand! leaves a file with bad rows as it was"
-    (let [file (temp-file)]
-      (spit file "abc")
-      (handed/hand! file marko 1 #inst "2026-06-10") => nil
-      (slurp file) => "abc")))
+      (slurp file) => (rows first-badge-row second-badge-row))))

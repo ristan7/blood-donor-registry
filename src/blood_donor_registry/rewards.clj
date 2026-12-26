@@ -1,13 +1,14 @@
 (ns blood-donor-registry.rewards)
 
-(def rewards [{:donations 1 :reward "Bedž za 1. davanje"}
-              {:donations 5 :reward "Bedž za 5. davanje"}
-              {:donations 10 :reward "Zahvalnica za 10. davanje"}
-              {:donations 20 :reward "Zahvalnica za 20. davanje"}
-              {:donations 35 :reward "Plaketa za 35. davanje"}
-              {:donations 50 :reward "Plaketa za 50. davanje"}
-              {:donations 75 :reward "Plaketa za 75. davanje"}
-              {:donations 100 :reward "Plaketa za 100. davanje"}])
+(def rewards
+  [{:donations 1 :reward "Bedž za 1. davanje" :place :drive}
+   {:donations 5 :reward "Bedž za 5. davanje" :place :drive}
+   {:donations 10 :reward "Zahvalnica za 10. davanje" :place :ceremony}
+   {:donations 20 :reward "Zahvalnica za 20. davanje" :place :ceremony}
+   {:donations 35 :reward "Plaketa za 35. davanje" :place :ceremony}
+   {:donations 50 :reward "Plaketa za 50. davanje" :place :ceremony}
+   {:donations 75 :reward "Plaketa za 75. davanje" :place :ceremony}
+   {:donations 100 :reward "Plaketa za 100. davanje" :place :ceremony}])
 
 (defn earned-rewards [donations]
   (take-while #(>= donations (:donations %)) rewards))

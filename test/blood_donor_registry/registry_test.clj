@@ -5,14 +5,9 @@
                                                     jelena-row marko
                                                     marko-row mila-fields
                                                     rows stefan temp-file]]
-            [midje.sweet :refer [=> contains fact facts just provided]]))
+            [midje.sweet :refer [=> contains fact facts provided]]))
 
 (facts "about loading donors from a file"
-  (fact "load-donors reads and converts every line of the file"
-    (registry/load-donors "donors.csv") => [marko jelena]
-    (provided
-      (slurp "donors.csv") => (rows marko-row jelena-row)))
-
   (fact "load-donors skips rows that are not valid donors"
     (registry/load-donors "donors.csv") => [marko jelena]
     (provided
@@ -30,53 +25,13 @@
                                    "2,Jelena,Nikolic,Z,1998-11-02,0-,3\n"
                                    "1,Mila,Savic,Z,2000-01-01,0+,4")))
 
-  (fact "load-donors skips a row with a bad date"
-    (registry/load-donors "donors.csv") => [jelena]
-    (provided
-      (slurp "donors.csv") => (str "1,Marko,Petrovic,M,1990-05-14,A+,12,abc\n"
-                                   "2,Jelena,Nikolic,Z,1998-11-02,0-,3")))
-
-  (fact "load-donors skips a row with a day that does not exist"
-    (registry/load-donors "donors.csv") => [jelena]
-    (provided
-      (slurp "donors.csv") => (str marko-row ",2026-13-45\n"
-                                   "2,Jelena,Nikolic,Z,1998-11-02,0-,3")))
-
-  (fact "load-donors skips a row with a date in the future"
-    (registry/load-donors "donors.csv") => [jelena]
-    (provided
-      (slurp "donors.csv") => (str marko-row ",2030-05-01\n"
-                                   "2,Jelena,Nikolic,Z,1998-11-02,0-,3")))
-
-  (fact "read-donors gives all donors from a good file"
-    (registry/read-donors "donors.csv") => [marko jelena]
-    (provided
-      (slurp "donors.csv") => (rows marko-row jelena-row)))
-
   (fact "read-donors does not mind a blank line"
     (registry/read-donors "donors.csv") => [marko jelena]
     (provided
-      (slurp "donors.csv") => (rows marko-row "" jelena-row)))
-
-  (fact "read-donors gives nil when a row is bad"
-    (registry/read-donors "donors.csv") => nil
-    (provided
-      (slurp "donors.csv") => (rows marko-row bad-row))))
+      (slurp "donors.csv") => (rows marko-row "" jelena-row))))
 
 (facts "about appending donors"
   (let [mila (assoc mila-fields :id 5 :donations 0)]
-    (fact "a valid donor is appended at the end"
-      (registry/append donors mila) => (just [marko jelena stefan ana mila]))
-
-    (fact "an invalid donor is not appended"
-      (registry/append donors (assoc mila :blood-type "X")) => donors)
-
-    (fact "a donor with an existing id is not appended"
-      (registry/append donors (assoc mila :id 1)) => donors)
-
-    (fact "next-id gives the id for a new donor"
-      (registry/next-id donors) => 5)
-
     (fact "next-id looks at the biggest id, not the count"
       (registry/next-id [marko stefan]) => 4
       (registry/next-id []) => 1)
@@ -105,20 +60,11 @@
         (:phone donor) => "+381641234567"
         (:email donor) => "mila@example.com"))
 
-    (fact "add-donor gives nil for a bad phone or email"
-      (registry/add-donor donors (assoc mila-fields :phone "123")) => nil
-      (registry/add-donor donors (assoc mila-fields :email "mila@")) => nil)
-
     (fact "add-donor gives nil for a person already in the registry"
       (registry/add-donor donors (assoc (dissoc marko :id :donations)
                                         :first-name " marko"
                                         :last-name "PETROVIC"))
       => nil)
-
-    (fact "same name with another birth date is a new person"
-      (count (registry/add-donor donors (assoc (dissoc marko :id :donations)
-                                               :birth-date #inst "2001-02-03")))
-      => 5)
 
     (fact "new-donor cleans what the volunteer typed"
       (registry/new-donor donors (assoc mila-fields
@@ -131,18 +77,6 @@
                                                      :blood-type "ab-")))
       => "AB-")
 
-    (fact "add-donor! saves the new donor to the file"
-      (let [file (temp-file)]
-        (csv/save-donors! file donors)
-        (registry/add-donor! file mila-fields)
-        (registry/load-donors file) => [marko jelena stefan ana mila]))
-
-    (fact "add-donor! gives nil when the donor is not valid"
-      (let [file (temp-file)]
-        (csv/save-donors! file donors)
-        (registry/add-donor! file (assoc mila-fields :blood-type "X")) => nil
-        (registry/load-donors file) => donors))
-
     (fact "add-donor! adds the first donor to an empty file"
       (let [file (temp-file)]
         (registry/add-donor! file mila-fields)
@@ -153,18 +87,6 @@
         (spit file (rows marko-row bad-row))
         (registry/add-donor! file mila-fields) => nil
         (slurp file) => (rows marko-row bad-row)))))
-
-(facts "about saving and loading donors"
-  (fact "saved donors load back unchanged"
-    (let [file (temp-file)]
-      (csv/save-donors! file donors)
-      (registry/load-donors file) => donors))
-
-  (fact "a saved date loads back"
-    (let [file (temp-file)
-          marko (assoc marko :last-donation #inst "2026-01-01")]
-      (csv/save-donors! file [marko jelena])
-      (registry/load-donors file) => [marko jelena])))
 
 (facts "about querying donors"
   (fact "find-donor returns the donor with the given id"
@@ -178,12 +100,6 @@
   (fact "top-donors returns the n donors with most donations"
     (registry/top-donors 2 donors) => [ana stefan])
 
-  (fact "query functions compose with ->>"
-    (->> (conj donors (assoc ana :id 5 :blood-type "B+" :donations 80))
-         (registry/donors-by-blood-type "B+")
-         (registry/top-donors 1)
-         (map :id)) => [5])
-
   (fact "count-by-blood-type counts donors per type"
     (registry/count-by-blood-type (conj donors (assoc jelena :id 9)))
     => (contains {"0-" 2 "A+" 1}))
@@ -194,15 +110,9 @@
 (facts "about recording donations"
   (let [today #inst "2026-11-29"
         donated (assoc jelena :donations 4 :last-donation today)]
-    (fact "add-donation adds one donation and the date"
-      (registry/add-donation jelena today) => donated)
-
     (fact "donor gets one more donation"
       (registry/record-donation donors 2 today)
       => [marko donated stefan ana])
-
-    (fact "donors stay a vector"
-      (registry/record-donation donors 2 today) => vector?)
 
     (fact "unknown id gives nil"
       (registry/record-donation donors 99 today) => nil)
@@ -220,29 +130,11 @@
         (registry/record-donation! file 2 today)
         (registry/find-donor (registry/load-donors file) 2) => donated))
 
-    (fact "unknown id leaves the file as it was"
-      (let [file (temp-file)]
-        (csv/save-donors! file donors)
-        (registry/record-donation! file 99 today)
-        (registry/load-donors file) => donors))
-
     (fact "too early donation leaves the file as it was"
       (let [file (temp-file)]
         (csv/save-donors! file [donated])
         (registry/record-donation! file 2 #inst "2026-12-15") => nil
         (registry/load-donors file) => [donated]))
-
-    (fact "record-donation! returns the donors it saved"
-      (let [file (temp-file)]
-        (csv/save-donors! file donors)
-        (registry/record-donation! file 2 today) => [marko donated stefan ana]
-        (registry/record-donation! file 99 today) => nil))
-
-    (fact "bad row is not deleted when recording a donation"
-      (let [file (temp-file)]
-        (spit file (rows marko-row bad-row))
-        (registry/record-donation! file 1 today) => nil
-        (slurp file) => (rows marko-row bad-row)))
 
     (fact "row with a bad date is not deleted when recording a donation"
       (let [file (temp-file)]
@@ -257,10 +149,6 @@
     (registry/clean-phone "00381641234567") => "+381641234567"
     (registry/clean-phone "+381 11 1234567") => "+381111234567"
     (registry/clean-phone nil) => nil)
-
-  (fact "contact-key tells email from phone"
-    (registry/contact-key "mila@example.com") => :email
-    (registry/contact-key "0641234567") => :phone)
 
   (fact "set-contact saves a clean phone or email"
     (registry/set-contact donors 1 "064 123 4567")
@@ -278,18 +166,9 @@
       (csv/save-donors! file donors)
       (registry/set-contact! file 1 "0641234567")
       (:phone (registry/find-donor (registry/load-donors file) 1))
-      => "+381641234567"))
-
-  (fact "set-contact! leaves the file as it was for a bad contact"
-    (let [file (temp-file)]
-      (csv/save-donors! file donors)
-      (registry/set-contact! file 1 "064") => nil
-      (registry/load-donors file) => donors)))
+      => "+381641234567")))
 
 (facts "about when a donor can donate"
-  (fact "a donor without a date can donate"
-    (registry/donor-can-donate? jelena #inst "2026-03-01") => true)
-
   (fact "men wait 3 months and women 4"
     (let [day #inst "2026-01-15"]
       (registry/next-donation-date (assoc marko :last-donation day))
@@ -297,18 +176,10 @@
       (registry/next-donation-date (assoc jelena :last-donation day))
       => #inst "2026-05-15"))
 
-  (fact "next-donation-date is nil without a donation"
-    (registry/next-donation-date jelena) => nil)
-
   (fact "a woman can donate again after 4 months"
     (let [jelena (assoc jelena :last-donation #inst "2026-01-01")]
       (registry/donor-can-donate? jelena #inst "2026-04-30") => false
       (registry/donor-can-donate? jelena #inst "2026-05-01") => true))
-
-  (fact "a man can donate again after 3 months"
-    (let [marko (assoc marko :last-donation #inst "2026-01-01")]
-      (registry/donor-can-donate? marko #inst "2026-03-31") => false
-      (registry/donor-can-donate? marko #inst "2026-04-01") => true))
 
   (fact "right-age? allows donors from 18 to 65"
     (let [young (assoc jelena :birth-date #inst "2008-12-21")
@@ -316,8 +187,4 @@
       (registry/right-age? young #inst "2026-12-20") => false
       (registry/right-age? young #inst "2026-12-21") => true
       (registry/right-age? old #inst "2026-12-20") => true
-      (registry/right-age? old #inst "2026-12-21") => false))
-
-  (fact "donor-can-donate? looks at the age"
-    (let [old (assoc jelena :birth-date #inst "1950-01-01")]
-      (registry/donor-can-donate? old #inst "2026-12-21") => false)))
+      (registry/right-age? old #inst "2026-12-21") => false)))

@@ -33,6 +33,9 @@
   (remove #(handed? records (:id donor) (:donations %))
           (rewards/earned-rewards (:donations donor))))
 
+(defn waiting-at [place records donor]
+  (filter #(= place (:place %)) (waiting-rewards records donor)))
+
 (defn waiting? [records donor donations]
   (boolean (some #(= donations (:donations %))
                  (waiting-rewards records donor))))
