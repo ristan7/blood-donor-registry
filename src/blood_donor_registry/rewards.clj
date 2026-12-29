@@ -21,10 +21,14 @@
   [donations]
   (first (filter #(= donations (:donations %)) rewards)))
 
-(defn next-reward [donations]
+(defn next-reward
+  "Nil after the last reward."
+  [donations]
   (first (drop-while #(>= donations (:donations %)) rewards)))
 
-(defn donations-left [donations]
+(defn donations-left
+  "Nil after the last reward."
+  [donations]
   (when-let [reward (next-reward donations)]
     (- (:donations reward) donations)))
 

@@ -22,7 +22,9 @@
   ["Komande:"
    "  lein run"
    "  lein run show <id>"
+   "  lein run history [id]"
    "  lein run donate <id>"
+   "  lein run past <id> <datum GGGG-MM-DD> [još datuma]"
    "  lein run hand <id> <broj-donacija> [datum GGGG-MM-DD]"
    "  lein run waiting"
    (str "  lein run add <ime> <prezime> <pol M/Z> "
@@ -120,6 +122,14 @@
     (history/read-history history-file)
     => [{:donor-id 1 :date #inst "2026-03-01"} {:donor-id 2 :date today}]))
 
+(fact "donate! keeps the previous last donation in the history"
+  (let [file (temp-file)
+        history-file (temp-file)]
+    (csv/save-donors! file [(assoc marko :last-donation #inst "2026-03-01")])
+    (with-out-str (core/donate! file history-file 1))
+    (history/read-history history-file)
+    => [{:donor-id 1 :date #inst "2026-03-01"} {:donor-id 1 :date today}]))
+
 (fact "a refused donation is not in the history"
   (let [file (temp-file)
         history-file (temp-file)]
@@ -164,9 +174,10 @@
 
 (fact "donate! warns when the file has bad rows"
   (let [file (temp-file)]
-    (spit file (rows marko-row bad-row))
-    (str/split-lines (with-out-str (core/donate! file (temp-file) 1)))
-    => ["Fajl ima neispravne redove, donacija nije upisana"]))
+    (spit file (rows (str marko-row ",abc") jelena-row))
+    (str/split-lines (with-out-str (core/donate! file (temp-file) 2)))
+    => ["Fajl ima neispravne redove, donacija nije upisana"]
+    (slurp file) => (rows (str marko-row ",abc") jelena-row)))
 
 (fact "add command registers a new donor"
   (core/run "donors.csv" ["add" "Mila" "Savic" "Z" "2000-01-01" "0+"]) => nil
@@ -305,6 +316,120 @@
     => ["Ne postoji donor sa ID 99"]
     (str/split-lines (with-out-str (core/run file ["show"])))
     => ["Upotreba: lein run show <id>"]))
+
+(fact "history command shows one donor or all of them"
+  (core/run "donors.csv" ["history" "1"]) => nil
+  (provided
+    (core/show-history "donors.csv" core/history-file 1) => nil)
+  (core/run "donors.csv" ["history"]) => nil
+  (provided
+    (core/list-history "donors.csv" core/history-file) => nil)
+  (str/split-lines (with-out-str (core/run "donors.csv" ["history" "abc"])))
+  => ["Upotreba: lein run history [id]"])
+
+(fact "list-history shows every date and how many are missing"
+  (let [file (temp-file)
+        history-file (temp-file)]
+    (csv/save-donors! file [(assoc marko :last-donation #inst "2026-10-15")
+                            (assoc jelena :donations 2)])
+    (spit history-file (rows "2,2026-06-10" "1,2026-03-01" "2,2026-01-05"))
+    (str/split-lines (with-out-str (core/list-history file history-file)))
+    => ["1 Marko Petrovic, ukupno davanja: 12"
+        "  2026-03-01"
+        "  2026-10-15"
+        "  Broj davanja bez upisanog datuma: 10"
+        "2 Jelena Nikolic, ukupno davanja: 2"
+        "  1. davanje: 2026-01-05"
+        "  2. davanje: 2026-06-10"]
+    (spit history-file "abc")
+    (str/split-lines (with-out-str (core/list-history file history-file)))
+    => ["Fajl istorije davanja ima neispravne redove, istorija nije prikazana"]))
+
+(fact "show-history says why there is no history"
+  (let [file (temp-file)
+        history-file (temp-file)]
+    (csv/save-donors! file donors)
+    (str/split-lines (with-out-str (core/show-history file history-file 99)))
+    => ["Ne postoji donor sa ID 99"]
+    (spit history-file "abc")
+    (str/split-lines (with-out-str (core/show-history file history-file 2)))
+    => ["Fajl istorije davanja ima neispravne redove, istorija nije prikazana"]))
+
+(fact "past command takes one or more dates"
+  (core/run "donors.csv" ["past" "1" "2020-03-01" "2020-09-01"]) => nil
+  (provided
+    (core/past! "donors.csv" core/history-file 1
+                [#inst "2020-03-01" #inst "2020-09-01"]) => nil)
+  (str/split-lines (with-out-str (core/run "donors.csv" ["past" "1"])))
+  => ["Upotreba: lein run past <id> <datum GGGG-MM-DD> [još datuma]"])
+
+(fact "past! fills in the missing dates without changing the total"
+  (let [file (temp-file)
+        history-file (temp-file)]
+    (csv/save-donors! file [(assoc jelena :last-donation #inst "2026-06-10")])
+    (str/split-lines (with-out-str
+                       (core/past! file history-file 2 [#inst "2025-03-01"])))
+    => ["2 Jelena Nikolic, ukupno davanja: 3"
+        "  2025-03-01"
+        "  2026-06-10"
+        "  Broj davanja bez upisanog datuma: 1"]
+    (slurp history-file) => (rows "2,2026-06-10" "2,2025-03-01")
+    (registry/load-donors file)
+    => [(assoc jelena :last-donation #inst "2026-06-10")]))
+
+(fact "past! raises the total when there are more dates than donations"
+  (let [file (temp-file)]
+    (csv/save-donors! file [(assoc jelena :donations 0)])
+    (with-out-str (core/past! file (temp-file) 2
+                              [#inst "2025-09-01" #inst "2025-03-01"]))
+    (registry/load-donors file)
+    => [(assoc jelena :donations 2 :last-donation #inst "2025-09-01")]))
+
+(fact "past! saves nothing when one date is wrong"
+  (let [file (temp-file)
+        history-file (temp-file)
+        problem (fn [& dates]
+                  (first (str/split-lines
+                          (with-out-str
+                            (core/past! file history-file 2 dates)))))]
+    (csv/save-donors! file [jelena])
+    (spit history-file "2,2025-03-01")
+    (problem #inst "2024-01-01" "abc")
+    => (str "Ranija davanja nisu upisana: "
+            "datum mora biti GGGG-MM-DD i ne u budućnosti, a ne abc")
+    (problem #inst "2999-01-01")
+    => (str "Ranija davanja nisu upisana: "
+            "datum mora biti GGGG-MM-DD i ne u budućnosti, a ne 2999-01-01")
+    (problem #inst "2025-03-01")
+    => "Ranija davanja nisu upisana: davanje 2025-03-01 je već upisano"
+    (problem #inst "2015-01-01")
+    => (str "Ranija davanja nisu upisana: "
+            "donor 2015-01-01 nije imao od 18 do 65 godina")
+    (problem #inst "2024-11-02")
+    => (str "Ranija davanja nisu upisana: "
+            "2024-11-02 je preblizu davanju 2025-03-01")
+    (problem #inst "2024-01-01" #inst "2024-02-01")
+    => (str "Ranija davanja nisu upisana: "
+            "2024-02-01 je preblizu davanju 2024-01-01")
+    (slurp history-file) => "2,2025-03-01"
+    (registry/load-donors file) => [jelena]))
+
+(fact "past! changes nothing without a donor or with bad files"
+  (let [file (temp-file)
+        history-file (temp-file)
+        answer (fn [id]
+                 (str/split-lines
+                  (with-out-str
+                    (core/past! file history-file id [#inst "2025-03-01"]))))]
+    (csv/save-donors! file donors)
+    (answer 99) => ["Ne postoji donor sa ID 99"]
+    (spit history-file "abc")
+    (answer 1) => [(str "Fajl istorije davanja ima neispravne redove, "
+                        "ranija davanja nisu upisana")]
+    (slurp history-file) => "abc"
+    (spit file (rows marko-row bad-row))
+    (answer 1) => ["Fajl ima neispravne redove, ranija davanja nisu upisana"]
+    (slurp file) => (rows marko-row bad-row)))
 
 (fact "waiting-text lists only rewards that are not handed over"
   (core/waiting-text [] (assoc marko :donations 0)) => nil

@@ -59,7 +59,9 @@
 (defn read-records [file]
   (records/read-records file record-keys append))
 
-(defn hand! [file donor donations date]
+(defn hand!
+  "Nil when nothing is saved."
+  [file donor donations date]
   (when-let [records (read-records file)]
     (when-let [new-records (hand records donor donations date)]
       (records/save-records! file record-keys new-records)

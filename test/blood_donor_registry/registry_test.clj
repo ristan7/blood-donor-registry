@@ -122,25 +122,7 @@
 
     (fact "donation of a too young donor gives nil"
       (let [young (assoc jelena :birth-date #inst "2010-01-01")]
-        (registry/record-donation [young] 2 today) => nil))
-
-    (fact "recorded donation is saved to the file"
-      (let [file (temp-file)]
-        (csv/save-donors! file donors)
-        (registry/record-donation! file 2 today)
-        (registry/find-donor (registry/load-donors file) 2) => donated))
-
-    (fact "too early donation leaves the file as it was"
-      (let [file (temp-file)]
-        (csv/save-donors! file [donated])
-        (registry/record-donation! file 2 #inst "2026-12-15") => nil
-        (registry/load-donors file) => [donated]))
-
-    (fact "row with a bad date is not deleted when recording a donation"
-      (let [file (temp-file)]
-        (spit file (rows (str marko-row ",abc") jelena-row))
-        (registry/record-donation! file 2 today) => nil
-        (slurp file) => (rows (str marko-row ",abc") jelena-row)))))
+        (registry/record-donation [young] 2 today) => nil))))
 
 (facts "about contacts"
   (fact "clean-phone writes every number the same way"

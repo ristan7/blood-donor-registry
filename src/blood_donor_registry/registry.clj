@@ -29,7 +29,9 @@
 (defn next-id [donors]
   (inc (reduce max 0 (map :id donors))))
 
-(defn clean-phone [phone]
+(defn clean-phone
+  "Writes every number with +381."
+  [phone]
   (when phone
     (let [digits (str/replace phone #"[\s/()-]" "")]
       (cond
@@ -84,7 +86,9 @@
 (defn read-rows [file]
   (csv/parse (slurp file)))
 
-(defn load-donors [file]
+(defn load-donors
+  "Skips invalid rows."
+  [file]
   (rows->donors (read-rows file)))
 
 (defn read-donors
@@ -114,7 +118,9 @@
 
 (def max-age 65)
 
-(defn next-donation-date [donor]
+(defn next-donation-date
+  "Nil when the last donation is not known."
+  [donor]
   (when-let [last-donation (:last-donation donor)]
     (dates/add-months last-donation
                       (get months-between-donations (:gender donor)))))
@@ -139,6 +145,19 @@
       (update-in [:donations] inc)
       (assoc :last-donation date)))
 
+(defn too-close?
+  "The dates can be in any order."
+  [donor date other]
+  (let [[earlier later] (sort [date other])]
+    (not (waited-enough? (assoc donor :last-donation earlier) later))))
+
+(defn add-past-donations
+  "The total grows only when there are more dates than donations."
+  [donor dates]
+  (assoc donor
+         :donations (max (:donations donor) (count dates))
+         :last-donation (last (sort dates))))
+
 (defn update-donor [donors id f]
   (mapv (fn [donor]
           (if (= (:id donor) id)
@@ -147,7 +166,7 @@
         donors))
 
 (defn record-donation
-  "Nil for an unknown id or a too early date."
+  "Nil for an unknown id, a too early date or a wrong age."
   [donors id date]
   (when-let [found (find-donor donors id)]
     (when (donor-can-donate? found date)
@@ -167,9 +186,6 @@
     (when-let [new-donors (change donors)]
       (csv/save-donors! file new-donors)
       new-donors)))
-
-(defn record-donation! [file id date]
-  (change-file! file #(record-donation % id date)))
 
 (defn add-donor! [file fields]
   (change-file! file #(add-donor % fields)))

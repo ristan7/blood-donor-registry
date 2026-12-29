@@ -98,15 +98,24 @@
   (print-next-reward donor)
   (print-principle donor))
 
+(defn save-donation! [file history-file records donor donors]
+  (csv/save-donors! file donors)
+  (history/add-donation! history-file
+                         (history/keep-last records donor)
+                         (:id donor)
+                         (dates/today)))
+
 (defn donate! [file history-file id]
-  (let [today (dates/today)]
-    (if-let [records (history/read-history history-file)]
-      (if-let [donors (registry/record-donation! file id today)]
-        (do (history/add-donation! history-file records id today)
-            (print-donated (registry/find-donor donors id)))
-        (print-refusal file id today))
-      (println (str "Fajl istorije davanja ima neispravne redove, "
-                    "donacija nije upisana")))))
+  (if-let [records (history/read-history history-file)]
+    (let [today (dates/today)
+          donors (registry/read-donors file)]
+      (if-let [new-donors (registry/record-donation donors id today)]
+        (do (save-donation! file history-file records
+                            (registry/find-donor donors id) new-donors)
+            (print-donated (registry/find-donor new-donors id)))
+        (print-refusal file id today)))
+    (println (str "Fajl istorije davanja ima neispravne redove, "
+                  "donacija nije upisana"))))
 
 (defn print-new-donor [donor]
   (println (str "Upisan novi donor: "
@@ -278,6 +287,115 @@
         (println (str label ": " (or value "-")))))
     (println "Ne postoji donor sa ID" id)))
 
+(defn full-name [donor]
+  (str (:first-name donor) " " (:last-name donor)))
+
+(defn missing-dates [donor donations]
+  (max 0 (- (:donations donor) (count donations))))
+
+(defn date-lines
+  "Numbers are known only when no date is missing."
+  [donor donations]
+  (let [days (map #(dates/format-date (:date %)) donations)]
+    (if (pos? (missing-dates donor donations))
+      (map #(str "  " %) days)
+      (map #(str "  " %1 ". davanje: " %2) (iterate inc 1) days))))
+
+(defn print-missing [donor donations]
+  (let [missing (missing-dates donor donations)]
+    (when (pos? missing)
+      (println "  Broj davanja bez upisanog datuma:" missing))))
+
+(defn print-history [records donor]
+  (let [donations (history/donations-of (history/keep-last records donor)
+                                        (:id donor))]
+    (println (str (:id donor) " " (full-name donor)
+                  ", ukupno davanja: " (:donations donor)))
+    (doseq [line (date-lines donor donations)]
+      (println line))
+    (print-missing donor donations)))
+
+(defn print-bad-history []
+  (println (str "Fajl istorije davanja ima neispravne redove, "
+                "istorija nije prikazana")))
+
+(defn show-history [file history-file id]
+  (if-let [donor (registry/find-donor (registry/load-donors file) id)]
+    (if-let [records (history/read-history history-file)]
+      (print-history records donor)
+      (print-bad-history))
+    (println "Ne postoji donor sa ID" id)))
+
+(defn list-history [file history-file]
+  (if-let [records (history/read-history history-file)]
+    (let [rows (registry/read-rows file)
+          donors (registry/rows->donors rows)]
+      (doseq [donor donors]
+        (print-history records donor))
+      (print-skipped rows donors))
+    (print-bad-history)))
+
+(defn past-problem
+  "Nil when the date can be added to the known dates."
+  [donor known date]
+  (if (donor/past-date? date)
+    (let [day (dates/format-date date)
+          close (some #(when (registry/too-close? donor date %) %) known)]
+      (cond
+        (some #{date} known)
+        (str "davanje " day " je već upisano")
+
+        (not (registry/right-age? donor date))
+        (str "donor " day " nije imao od " registry/min-age
+             " do " registry/max-age " godina")
+
+        close
+        (str day " je preblizu davanju " (dates/format-date close))))
+    (str "datum mora biti GGGG-MM-DD i ne u budućnosti, a ne "
+         (if (string? date) date (dates/format-date date)))))
+
+(defn first-problem
+  "Nil when every date is fine. New dates are also compared."
+  [donor known dates]
+  (when-let [date (first dates)]
+    (or (past-problem donor known date)
+        (recur donor (conj known date) (rest dates)))))
+
+(defn save-past! [file history-file donors records id]
+  (let [donations (history/donations-of records id)
+        add-dates #(registry/add-past-donations % (map :date donations))
+        new-donors (registry/update-donor donors id add-dates)]
+    (csv/save-donors! file new-donors)
+    (history/save-history! history-file records)
+    (print-history records (registry/find-donor new-donors id))))
+
+(defn add-past! [file history-file donors records donor dates]
+  (let [id (:id donor)
+        old-records (history/keep-last records donor)
+        known (map :date (history/donations-of old-records id))]
+    (if-let [problem (first-problem donor known dates)]
+      (println "Ranija davanja nisu upisana:" problem)
+      (save-past! file history-file donors
+                  (history/add-dates old-records id dates) id))))
+
+(defn past! [file history-file id dates]
+  (let [donors (registry/read-donors file)
+        records (history/read-history history-file)
+        donor (registry/find-donor donors id)]
+    (cond
+      (nil? donors)
+      (println "Fajl ima neispravne redove, ranija davanja nisu upisana")
+
+      (nil? records)
+      (println (str "Fajl istorije davanja ima neispravne redove, "
+                    "ranija davanja nisu upisana"))
+
+      (nil? donor)
+      (println "Ne postoji donor sa ID" id)
+
+      :else
+      (add-past! file history-file donors records donor dates))))
+
 (defn args->fields
   [[first-name last-name gender birth-date blood-type & contacts]]
   (into {:first-name first-name
@@ -299,6 +417,8 @@
 
 (def hand-usage "lein run hand <id> <broj-donacija> [datum GGGG-MM-DD]")
 
+(def past-usage "lein run past <id> <datum GGGG-MM-DD> [još datuma]")
+
 (defn hand-date
   "Today when the date is left out."
   [s]
@@ -310,7 +430,9 @@
   (println "Komande:")
   (println "  lein run")
   (println "  lein run show <id>")
+  (println "  lein run history [id]")
   (println "  lein run donate <id>")
+  (println (str "  " past-usage))
   (println (str "  " hand-usage))
   (println "  lein run waiting")
   (println (str "  " add-usage))
@@ -324,9 +446,19 @@
     "show" (if-let [id (parse-id (second args))]
              (show file handed-file id)
              (println "Upotreba: lein run show <id>"))
+    "history" (if-let [id (parse-id (second args))]
+                (show-history file history-file id)
+                (if (second args)
+                  (println "Upotreba: lein run history [id]")
+                  (list-history file history-file)))
     "donate" (if-let [id (parse-id (second args))]
                (donate! file history-file id)
                (println "Upotreba: lein run donate <id>"))
+    "past" (let [id (parse-id (second args))
+                 dates (map csv/convert-date (drop 2 args))]
+             (if (and id (seq dates))
+               (past! file history-file id dates)
+               (println "Upotreba:" past-usage)))
     "hand" (let [id (parse-id (second args))
                  donations (parse-id (nth args 2 nil))]
              (if (and id donations)
