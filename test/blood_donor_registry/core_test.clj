@@ -3,6 +3,7 @@
             [blood-donor-registry.csv :as csv]
             [blood-donor-registry.dates :as dates]
             [blood-donor-registry.handed :as handed]
+            [blood-donor-registry.history :as history]
             [blood-donor-registry.registry :as registry]
             [blood-donor-registry.test-data :refer [bad-row donors jelena
                                                     jelena-row marko
@@ -12,7 +13,7 @@
             [midje.sweet :refer [=> fact provided]]))
 
 (defn donated-on [file id]
-  (with-out-str (core/donate! file id))
+  (with-out-str (core/donate! file (temp-file) id))
   (:last-donation (registry/find-donor (registry/load-donors file) id)))
 
 (def today (dates/today))
@@ -75,7 +76,7 @@
 (fact "donate records a donation for the id"
   (core/run "donors.csv" ["donate" "2"]) => nil
   (provided
-    (core/donate! "donors.csv" 2) => nil))
+    (core/donate! "donors.csv" core/history-file 2) => nil))
 
 (fact "donate without a good id prints how to use it"
   (str/split-lines (with-out-str (core/run "donors.csv" ["donate"])))
@@ -86,7 +87,7 @@
 (fact "donate! congratulates on the donation that earns a reward"
   (let [file (temp-file)]
     (csv/save-donors! file [(assoc marko :donations 19)])
-    (str/split-lines (with-out-str (core/donate! file 1)))
+    (str/split-lines (with-out-str (core/donate! file (temp-file) 1)))
     => ["Upisana donacija za Marko Petrovic - ukupno 20"
         "Čestitamo! Dobijena nagrada: Zahvalnica za 20. davanje"
         "Do nagrade Plaketa za 35. davanje: još 15"
@@ -99,20 +100,48 @@
     (provided
       (dates/now) => #inst "2026-12-15T23:30:00Z")))
 
-(fact "donate! reads the file only once"
-  (let [file (temp-file)]
-    (str/split-lines (with-out-str (core/donate! file 2)))
+(fact "donate! reads each file only once"
+  (let [file (temp-file)
+        history-file (temp-file)]
+    (str/split-lines (with-out-str (core/donate! file history-file 2)))
     => ["Upisana donacija za Jelena Nikolic - ukupno 4"
         "Do nagrade Bedž za 5. davanje: još 1"
         "Princip Crvenog krsta: Nezavisnost"]
     (provided
-      (slurp file) => "2,Jelena,Nikolic,Z,1998-11-02,0-,3" :times 1)))
+      (slurp file) => "2,Jelena,Nikolic,Z,1998-11-02,0-,3" :times 1
+      (slurp history-file) => "" :times 1)))
+
+(fact "donate! adds the donation to the history"
+  (let [file (temp-file)
+        history-file (temp-file)]
+    (csv/save-donors! file donors)
+    (spit history-file "1,2026-03-01")
+    (with-out-str (core/donate! file history-file 2))
+    (history/read-history history-file)
+    => [{:donor-id 1 :date #inst "2026-03-01"} {:donor-id 2 :date today}]))
+
+(fact "a refused donation is not in the history"
+  (let [file (temp-file)
+        history-file (temp-file)]
+    (csv/save-donors! file [(assoc jelena :last-donation today)])
+    (with-out-str (core/donate! file history-file 2))
+    (slurp history-file) => ""))
+
+(fact "donate! changes nothing when the history has bad rows"
+  (let [file (temp-file)
+        history-file (temp-file)]
+    (csv/save-donors! file donors)
+    (spit history-file "abc")
+    (str/split-lines (with-out-str (core/donate! file history-file 2)))
+    => ["Fajl istorije davanja ima neispravne redove, donacija nije upisana"]
+    (registry/load-donors file) => donors
+    (slurp history-file) => "abc"))
 
 (fact "donate! does not record a donation that is too early"
   (let [file (temp-file)
         today (dates/today)]
     (csv/save-donors! file [(assoc jelena :last-donation today)])
-    (str/split-lines (with-out-str (core/donate! file 2)))
+    (str/split-lines (with-out-str (core/donate! file (temp-file) 2)))
     => [(str "Donacija nije upisana, Jelena Nikolic može ponovo "
              "da daje krv od "
              (dates/format-date (dates/add-months today 4)))]
@@ -121,7 +150,7 @@
 (fact "donate! says when the donor is not the right age"
   (let [file (temp-file)]
     (csv/save-donors! file [(assoc jelena :birth-date #inst "1950-01-01")])
-    (str/split-lines (with-out-str (core/donate! file 2)))
+    (str/split-lines (with-out-str (core/donate! file (temp-file) 2)))
     => [(str "Donacija nije upisana, Jelena Nikolic ima 76 godina, "
              "a krv daju osobe od 18 do 65 godina")]
     (provided
@@ -130,13 +159,13 @@
 (fact "donate! says when there is no donor"
   (let [file (temp-file)]
     (csv/save-donors! file donors)
-    (str/split-lines (with-out-str (core/donate! file 99)))
+    (str/split-lines (with-out-str (core/donate! file (temp-file) 99)))
     => ["Ne postoji donor sa ID 99"]))
 
 (fact "donate! warns when the file has bad rows"
   (let [file (temp-file)]
     (spit file (rows marko-row bad-row))
-    (str/split-lines (with-out-str (core/donate! file 1)))
+    (str/split-lines (with-out-str (core/donate! file (temp-file) 1)))
     => ["Fajl ima neispravne redove, donacija nije upisana"]))
 
 (fact "add command registers a new donor"

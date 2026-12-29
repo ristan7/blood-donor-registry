@@ -27,3 +27,6 @@
 
 (defn save-history! [file records]
   (records/save-records! file record-keys records))
+
+(defn add-donation! [file records donor-id date]
+  (save-history! file (append records {:donor-id donor-id :date date})))

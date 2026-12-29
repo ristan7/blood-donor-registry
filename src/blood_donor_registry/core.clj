@@ -3,6 +3,7 @@
             [blood-donor-registry.dates :as dates]
             [blood-donor-registry.donor :as donor]
             [blood-donor-registry.handed :as handed]
+            [blood-donor-registry.history :as history]
             [blood-donor-registry.principles :as principles]
             [blood-donor-registry.registry :as registry]
             [blood-donor-registry.rewards :as rewards]
@@ -12,6 +13,8 @@
 (def donors-file "resources/donors.csv")
 
 (def handed-file "resources/handed-rewards.csv")
+
+(def history-file "resources/donations.csv")
 
 (defn next-donation-text [donor]
   (when-let [next-date (registry/next-donation-date donor)]
@@ -89,15 +92,21 @@
       (println "Ne postoji donor sa ID" id))
     (println "Fajl ima neispravne redove, donacija nije upisana")))
 
-(defn donate! [file id]
+(defn print-donated [donor]
+  (print-donation donor)
+  (print-new-reward donor)
+  (print-next-reward donor)
+  (print-principle donor))
+
+(defn donate! [file history-file id]
   (let [today (dates/today)]
-    (if-let [donors (registry/record-donation! file id today)]
-      (let [donor (registry/find-donor donors id)]
-        (print-donation donor)
-        (print-new-reward donor)
-        (print-next-reward donor)
-        (print-principle donor))
-      (print-refusal file id today))))
+    (if-let [records (history/read-history history-file)]
+      (if-let [donors (registry/record-donation! file id today)]
+        (do (history/add-donation! history-file records id today)
+            (print-donated (registry/find-donor donors id)))
+        (print-refusal file id today))
+      (println (str "Fajl istorije davanja ima neispravne redove, "
+                    "donacija nije upisana")))))
 
 (defn print-new-donor [donor]
   (println (str "Upisan novi donor: "
@@ -316,7 +325,7 @@
              (show file handed-file id)
              (println "Upotreba: lein run show <id>"))
     "donate" (if-let [id (parse-id (second args))]
-               (donate! file id)
+               (donate! file history-file id)
                (println "Upotreba: lein run donate <id>"))
     "hand" (let [id (parse-id (second args))
                  donations (parse-id (nth args 2 nil))]
