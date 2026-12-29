@@ -21,7 +21,9 @@
   (doto (SimpleDateFormat. "yyyy-MM-dd")
     (.setTimeZone (TimeZone/getTimeZone "Europe/Belgrade"))))
 
-(defn belgrade-day [^Date instant]
+(defn belgrade-day
+  "Midnight UTC of the day in Belgrade."
+  [^Date instant]
   (parse-date (.format belgrade-format instant)))
 
 (defn now []

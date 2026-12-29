@@ -1,10 +1,8 @@
 (ns blood-donor-registry.handed
-  (:require [blood-donor-registry.csv :as csv]
-            [blood-donor-registry.donor :as donor]
+  (:require [blood-donor-registry.donor :as donor]
+            [blood-donor-registry.records :as records]
             [blood-donor-registry.rewards :as rewards]
-            [clojure.java.io :as io]
-            [clojure.spec.alpha :as s]
-            [clojure.string :as str]))
+            [clojure.spec.alpha :as s]))
 
 (def record-keys [:donor-id :donations :date])
 
@@ -58,26 +56,13 @@
     (conj records record)
     records))
 
-(defn parse-records
-  "Nil when the text has bad rows."
-  [text]
-  (let [rows (csv/parse text)
-        records (reduce append [] (map #(csv/row->map record-keys %) rows))]
-    (when (= (count rows) (count records))
-      records)))
+(defn read-records [file]
+  (records/read-records file record-keys append))
 
-(defn read-records
-  "The file appears with the first handed over reward."
-  [file]
-  (if (.exists (io/file file))
-    (parse-records (slurp file))
-    []))
-
-(defn save-records! [file records]
-  (spit file (str/join "\n" (map #(csv/map->csv-row record-keys %) records))))
-
-(defn hand! [file donor donations date]
+(defn hand!
+  "Nil when nothing is saved."
+  [file donor donations date]
   (when-let [records (read-records file)]
     (when-let [new-records (hand records donor donations date)]
-      (save-records! file new-records)
+      (records/save-records! file record-keys new-records)
       new-records)))
